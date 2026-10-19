@@ -51,11 +51,15 @@ export default async function AppPage({ searchParams }: AppPageProps) {
     user.user_metadata?.picture ??
     null;
 
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const isAdmin = Boolean(adminEmail && email.trim().toLowerCase() === adminEmail);
+
   const userData = {
     id: user.id,
     name,
     email,
     avatar,
+    isAdmin,
   };
 
   return (

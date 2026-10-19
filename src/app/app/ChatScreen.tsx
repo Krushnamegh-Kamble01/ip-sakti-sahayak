@@ -16,6 +16,7 @@ interface ChatScreenProps {
     name: string;
     email: string;
     avatar: string | null;
+    isAdmin?: boolean;
   };
   initialChats?: Chat[];
   initialChatId?: string | null;

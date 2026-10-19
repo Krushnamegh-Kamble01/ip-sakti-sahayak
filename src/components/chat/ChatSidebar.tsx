@@ -20,6 +20,7 @@ interface ChatSidebarProps {
     name: string;
     email: string;
     avatar: string | null;
+    isAdmin?: boolean;
   };
 }
 
@@ -197,8 +198,34 @@ export default function ChatSidebar({
         )}
       </div>
 
-      {/* ── Bottom Section: Trash Link, Avatar & Sign Out ───────────── */}
-      <div className="p-3.5 border-t border-[var(--color-border)] bg-[var(--color-surface)] space-y-3">
+      {/* ── Bottom Section: Admin Link, Trash Link, Avatar & Sign Out ── */}
+      <div className="p-3.5 border-t border-[var(--color-border)] bg-[var(--color-surface)] space-y-2.5">
+        {/* Admin Console Link (Admin Only) */}
+        {user.isAdmin && (
+          <Link
+            href="/admin"
+            id="sidebar-admin-link"
+            onClick={onCloseMobile}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[0.9375rem] text-[var(--color-ink)] hover:text-[var(--color-gold)] hover:bg-[var(--color-ivory)] transition-colors border border-[var(--color-gold)]/40 hover:border-[var(--color-gold)] font-medium shadow-2xs"
+          >
+            <svg
+              className="h-4.5 w-4.5 shrink-0 text-[var(--color-gold)]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"
+              />
+            </svg>
+            <span>Admin Library</span>
+          </Link>
+        )}
+
         {/* Trash Link */}
         <Link
           href="/app/trash"

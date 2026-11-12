@@ -2,7 +2,14 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { splitIntoChunks } from "@/lib/chunker";
-import type { ChunkDraft, DocumentJurisdiction, EmbedBatchResult, SourceDocument } from "@/types/admin";
+import {
+  DOCUMENT_TYPES,
+  type DocumentType,
+  type ChunkDraft,
+  type DocumentJurisdiction,
+  type EmbedBatchResult,
+  type SourceDocument,
+} from "@/types/admin";
 
 
 /**
@@ -34,6 +41,7 @@ export async function parseDocumentTextAction(formData: FormData) {
   await getAdminSession();
 
   const mode = formData.get("mode") as "paste" | "pdf";
+  const docType = (formData.get("doc_type") as string) || undefined;
 
   let extractedText = "";
 
@@ -95,7 +103,7 @@ export async function parseDocumentTextAction(formData: FormData) {
     return { error: "No usable text content provided." };
   }
 
-  const chunks = splitIntoChunks(trimmed);
+  const chunks = splitIntoChunks(trimmed, docType);
   if (chunks.length === 0) {
     return { error: "Could not create valid chunks from this content." };
   }
@@ -434,6 +442,60 @@ export async function deleteDocumentAction(documentId: string) {
   }
 
   return { success: true };
+}
+
+/**
+ * Updates metadata details for an existing document without re-embedding.
+ * Jurisdiction is deliberately not editable. Admin-only re-checked on server.
+ */
+export async function updateDocumentDetailsAction(payload: {
+  documentId: string;
+  title: string;
+  doc_type: string;
+  citation_label: string;
+  source_url?: string | null;
+  version?: string | null;
+  effective_date?: string | null;
+}) {
+  const { supabase } = await getAdminSession();
+
+  const title = payload.title?.trim();
+  const citationLabel = payload.citation_label?.trim();
+  const docType = payload.doc_type?.trim();
+
+  if (!payload.documentId) {
+    return { error: "Missing document ID." };
+  }
+  if (!title) {
+    return { error: "Document title cannot be empty." };
+  }
+  if (!citationLabel) {
+    return { error: "Citation label cannot be empty." };
+  }
+  if (!DOCUMENT_TYPES.includes(docType as DocumentType)) {
+    return { error: "Invalid document type selected." };
+  }
+
+  const { data, error } = await supabase
+    .from("documents")
+    .update({
+      title,
+      doc_type: docType,
+      citation_label: citationLabel,
+      source_url: payload.source_url?.trim() || null,
+      version: payload.version?.trim() || null,
+      effective_date: payload.effective_date?.trim() || null,
+    })
+    .eq("id", payload.documentId)
+    .select()
+    .single();
+
+  if (error || !data) {
+    console.error("[Admin Update] Error updating document details:", error?.message);
+    return { error: error?.message || "Failed to update document details." };
+  }
+
+  return { success: true, document: data as SourceDocument };
 }
 
 /**

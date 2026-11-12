@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState, useCallback, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import type { Chat, Message, Jurisdiction } from "@/types/chat";
+import type { Chat, Message, Jurisdiction, CitationItem } from "@/types/chat";
 import ChatSidebar from "@/components/chat/ChatSidebar";
 import JurisdictionSwitch from "@/components/chat/JurisdictionSwitch";
 import MessageBubble from "@/components/chat/MessageBubble";
 import EmptyChatState from "@/components/chat/EmptyChatState";
 import ChatInput from "@/components/chat/ChatInput";
+import CitationDrawer from "@/components/chat/CitationDrawer";
+import { askQuestionAction } from "./actions";
 
 interface ChatScreenProps {
   user: {
@@ -22,6 +24,142 @@ interface ChatScreenProps {
   initialChatId?: string | null;
 }
 
+/**
+ * Merges messages deduplicating strictly by id, removing temporary messages
+ * when real saved records arrive.
+ */
+function deduplicateAndMergeMessages(
+  current: Message[],
+  incoming?: Message[],
+  tempIdToRemove?: string
+): Message[] {
+  const map = new Map<string, Message>();
+
+  // Add current messages, omitting the specified temp ID if provided
+  for (const m of current) {
+    if (tempIdToRemove && m.id === tempIdToRemove) {
+      continue;
+    }
+    if (m.id) {
+      map.set(m.id, m);
+    }
+  }
+
+  // Merge incoming messages
+  if (incoming) {
+    for (const msg of incoming) {
+      if (!msg.id) continue;
+
+      // When a real message arrives, drop any lingering temp messages matching role and text
+      if (!msg.id.startsWith("temp-")) {
+        for (const [key, existing] of map.entries()) {
+          if (
+            key.startsWith("temp-") &&
+            existing.role === msg.role &&
+            existing.content.trim() === msg.content.trim()
+          ) {
+            map.delete(key);
+          }
+        }
+      }
+
+      map.set(msg.id, msg);
+    }
+  }
+
+  // Sort chronologically by created_at
+  return Array.from(map.values()).sort((a, b) => {
+    const timeA = new Date(a.created_at || 0).getTime();
+    const timeB = new Date(b.created_at || 0).getTime();
+    return timeA - timeB;
+  });
+}
+
+/**
+ * Hydrates citations across messages with CURRENT metadata (source_url, citation_label,
+ * version, title) from the "documents" table, keyed by each citation's document_id.
+ * Falls back to the saved copy only if the document no longer exists in the database.
+ * The exact passage text always comes from the saved copy.
+ */
+async function hydrateMessagesWithCurrentDocuments(
+  rawMessages: Message[],
+  supabaseClient: ReturnType<typeof createClient>
+): Promise<Message[]> {
+  const documentIds = new Set<string>();
+  for (const msg of rawMessages) {
+    if (Array.isArray(msg.citations)) {
+      for (const cit of msg.citations) {
+        if (cit.document_id) {
+          documentIds.add(cit.document_id);
+        }
+      }
+    }
+  }
+
+  if (documentIds.size === 0) {
+    return rawMessages;
+  }
+
+  try {
+    const { data: docs, error } = await supabaseClient
+      .from("documents")
+      .select("id, title, citation_label, version, source_url")
+      .in("id", Array.from(documentIds));
+
+    if (error || !docs || docs.length === 0) {
+      return rawMessages;
+    }
+
+    const docMap = new Map<
+      string,
+      {
+        id: string;
+        title: string;
+        citation_label: string;
+        version: string | null;
+        source_url: string | null;
+      }
+    >();
+    for (const doc of docs) {
+      docMap.set(doc.id, doc);
+    }
+
+    return rawMessages.map((msg) => {
+      if (!Array.isArray(msg.citations) || msg.citations.length === 0) {
+        return msg;
+      }
+
+      const updatedCitations = msg.citations.map((cit) => {
+        if (!cit.document_id) return cit;
+        const currentDoc = docMap.get(cit.document_id);
+        if (!currentDoc) {
+          // Document no longer exists: fall back to saved copy
+          return cit;
+        }
+
+        return {
+          ...cit,
+          document_title: currentDoc.title || cit.document_title || cit.title,
+          title: currentDoc.title || cit.document_title || cit.title,
+          citation_label: currentDoc.citation_label || cit.citation_label,
+          version: currentDoc.version !== undefined ? currentDoc.version : cit.version,
+          source_url: currentDoc.source_url !== undefined ? currentDoc.source_url : cit.source_url,
+          passage_text: cit.passage_text,
+          section_ref: cit.section_ref,
+        };
+      });
+
+      return {
+        ...msg,
+        citations: updatedCitations,
+      };
+    });
+  } catch (err) {
+    console.warn("Could not hydrate messages with current document metadata:", err);
+    return rawMessages;
+  }
+}
+
 export default function ChatScreen({
   user,
   initialChats = [],
@@ -31,7 +169,6 @@ export default function ChatScreen({
   const searchParams = useSearchParams();
   const [, startTransition] = useTransition();
 
-  // Active chat is derived directly from search parameters or fallback to initialChatId
   const activeChatId = searchParams.get("c") || initialChatId || null;
 
   const [chats, setChats] = useState<Chat[]>(initialChats);
@@ -47,20 +184,23 @@ export default function ChatScreen({
   });
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const isSendingRef = useRef(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(() => Boolean(activeChatId));
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Citation details drawer state
+  const [activeCitation, setActiveCitation] = useState<CitationItem | null>(null);
+  const [isCitationDrawerOpen, setIsCitationDrawerOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [supabase] = useState(() => createClient());
 
-  // Scroll message list to bottom
   const scrollToBottom = useCallback((smooth = true) => {
     messagesEndRef.current?.scrollIntoView({
       behavior: smooth ? "smooth" : "auto",
     });
   }, []);
 
-  // Fetch active chats from Supabase after mutation
   const refreshChats = useCallback(async () => {
     const { data, error } = await supabase
       .from("chats")
@@ -74,7 +214,7 @@ export default function ChatScreen({
     }
   }, [supabase, user.id]);
 
-  // Load messages whenever activeChatId changes
+  // Load messages when activeChatId changes, merging without duplicates
   useEffect(() => {
     let isMounted = true;
 
@@ -87,13 +227,16 @@ export default function ChatScreen({
       .select("*")
       .eq("chat_id", activeChatId)
       .order("created_at", { ascending: true })
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!isMounted) return;
         setIsLoadingMessages(false);
         if (!error && data) {
-          setMessages(data as Message[]);
-        } else {
-          setMessages([]);
+          const hydrated = await hydrateMessagesWithCurrentDocuments(
+            data as Message[],
+            supabase
+          );
+          if (!isMounted) return;
+          setMessages((prev) => deduplicateAndMergeMessages(prev, hydrated));
         }
       });
 
@@ -102,14 +245,12 @@ export default function ChatScreen({
     };
   }, [activeChatId, supabase]);
 
-  // Auto-scroll when messages change
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length > 0 || isSending) {
       scrollToBottom(true);
     }
-  }, [messages, scrollToBottom]);
+  }, [messages, isSending, scrollToBottom]);
 
-  // Handle selecting a chat from the sidebar
   const handleSelectChat = (chatId: string) => {
     if (chatId === activeChatId) return;
     setIsLoadingMessages(true);
@@ -124,7 +265,6 @@ export default function ChatScreen({
     });
   };
 
-  // Handle "New chat" button
   const handleNewChat = () => {
     setMessages([]);
     setInput("");
@@ -134,11 +274,9 @@ export default function ChatScreen({
     });
   };
 
-  // Handle deleting a chat (moves to Trash by setting deleted_at)
   const handleDeleteChat = async (chatId: string, e: React.MouseEvent) => {
     e.stopPropagation();
 
-    // Optimistically remove from sidebar list
     setChats((prev) => prev.filter((c) => c.id !== chatId));
 
     if (activeChatId === chatId) {
@@ -160,11 +298,44 @@ export default function ChatScreen({
     }
   };
 
-  // Handle sending a message
-  const handleSendMessage = async () => {
-    const trimmed = input.trim();
-    if (!trimmed || isSending) return;
+  const handleSelectCitation = async (citation: CitationItem) => {
+    setActiveCitation(citation);
+    setIsCitationDrawerOpen(true);
 
+    if (citation.document_id) {
+      try {
+        const { data: currentDoc } = await supabase
+          .from("documents")
+          .select("id, title, citation_label, version, source_url")
+          .eq("id", citation.document_id)
+          .maybeSingle();
+
+        if (currentDoc) {
+          setActiveCitation((prev) => {
+            if (!prev || prev.document_id !== citation.document_id) return prev;
+            return {
+              ...prev,
+              document_title: currentDoc.title || prev.document_title || prev.title,
+              title: currentDoc.title || prev.document_title || prev.title,
+              citation_label: currentDoc.citation_label || prev.citation_label,
+              version: currentDoc.version !== undefined ? currentDoc.version : prev.version,
+              source_url: currentDoc.source_url !== undefined ? currentDoc.source_url : prev.source_url,
+            };
+          });
+        }
+      } catch (err) {
+        console.warn("Could not refresh current citation document details:", err);
+      }
+    }
+  };
+
+  // Prevent double sending: lock via state and immediate ref
+  const handleSendMessage = async () => {
+    if (isSending || isSendingRef.current) return;
+    const trimmed = input.trim();
+    if (!trimmed) return;
+
+    isSendingRef.current = true;
     setIsSending(true);
     setInput("");
 
@@ -173,10 +344,26 @@ export default function ChatScreen({
         ? "international"
         : "india";
 
+    const tempUserMsgId = "temp-user-" + Date.now();
+    const tempUserMsg: Message = {
+      id: tempUserMsgId,
+      chat_id: activeChatId || "pending-chat",
+      user_id: user.id,
+      role: "user",
+      content: trimmed,
+      jurisdiction: safeJurisdiction,
+      citations: null,
+      confidence: null,
+      created_at: new Date().toISOString(),
+    };
+
+    // Optimistic append, deduplicated
+    setMessages((prev) => deduplicateAndMergeMessages(prev, [tempUserMsg]));
+
     try {
       let currentId = activeChatId;
 
-      // 1. If no chat is open, create a new chat
+      // If no chat exists yet, create one
       if (!currentId) {
         const title = trimmed.slice(0, 50);
         const { data: newChat, error: chatErr } = await supabase
@@ -202,69 +389,58 @@ export default function ChatScreen({
       }
 
       if (!currentId) return;
-      const targetChatId: string = currentId;
 
-      // 2. Save user message
-      const userMsgData = {
-        chat_id: targetChatId,
-        user_id: user.id,
-        role: "user" as const,
-        content: trimmed,
+      const result = await askQuestionAction({
+        chatId: currentId,
+        question: trimmed,
         jurisdiction: safeJurisdiction,
-        created_at: new Date().toISOString(),
-      };
+      });
 
-      // Optimistic append of user message
-      const tempUserMsg: Message = {
-        id: "temp-user-" + Date.now(),
-        ...userMsgData,
-        citations: null,
-        confidence: null,
-      };
-      setMessages((prev) => [...prev, tempUserMsg]);
+      const incoming: Message[] = [];
+      if (result.userMessage) incoming.push(result.userMessage);
+      if (result.assistantMessage) incoming.push(result.assistantMessage);
 
-      const { data: insertedUserMsg, error: userMsgErr } = await supabase
-        .from("messages")
-        .insert(userMsgData)
-        .select()
-        .single();
-
-      if (userMsgErr || !insertedUserMsg) {
-        throw new Error(userMsgErr?.message || "Failed to save user message");
+      if (!result.success && !result.assistantMessage) {
+        incoming.push({
+          id: "err-" + Date.now(),
+          chat_id: currentId,
+          user_id: user.id,
+          role: "assistant",
+          content: result.error || "Sahayak is currently busy, please try again in a minute.",
+          jurisdiction: safeJurisdiction,
+          citations: null,
+          confidence: "low",
+          created_at: new Date().toISOString(),
+        });
       }
 
-      // 3. Save placeholder assistant reply
-      const assistantMsgData = {
-        chat_id: targetChatId,
-        user_id: user.id,
-        role: "assistant" as const,
-        content: "Source-based answers will be connected in the next step.",
-        jurisdiction: safeJurisdiction,
-        created_at: new Date().toISOString(),
-      };
-
-      const { data: insertedAssistantMsg, error: assistantMsgErr } =
-        await supabase
-          .from("messages")
-          .insert(assistantMsgData)
-          .select()
-          .single();
-
-      if (assistantMsgErr || !insertedAssistantMsg) {
-        throw new Error(
-          assistantMsgErr?.message || "Failed to save assistant placeholder"
+      // Merge verified messages and remove temp user message
+      let hydratedIncoming = incoming;
+      if (incoming.length > 0) {
+        hydratedIncoming = await hydrateMessagesWithCurrentDocuments(
+          incoming,
+          supabase
         );
       }
-
-      // Replace temp message and append verified assistant message
-      setMessages((prev) => [
-        ...prev.filter((m) => m.id !== tempUserMsg.id),
-        insertedUserMsg as Message,
-        insertedAssistantMsg as Message,
-      ]);
-    } catch (err) {
+      setMessages((prev) =>
+        deduplicateAndMergeMessages(prev, hydratedIncoming, tempUserMsgId)
+      );
+    } catch (err: any) {
       console.error("Message send failure:", err);
+      const friendlyErrorMsg: Message = {
+        id: "err-" + Date.now(),
+        chat_id: activeChatId || "",
+        user_id: user.id,
+        role: "assistant",
+        content: "Sahayak is currently busy, please try again in a minute.",
+        jurisdiction: safeJurisdiction,
+        citations: null,
+        confidence: "low",
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => deduplicateAndMergeMessages(prev, [friendlyErrorMsg], tempUserMsgId));
     } finally {
+      isSendingRef.current = false;
       setIsSending(false);
     }
   };
@@ -292,7 +468,6 @@ export default function ChatScreen({
         {/* Top Header with Hamburger and Always-visible Jurisdiction Switch */}
         <header className="w-full shrink-0 border-b border-[var(--color-border)] bg-[var(--color-ivory)]/95 backdrop-blur-2xs px-4 sm:px-6 py-3 flex items-center justify-between gap-4 z-20">
           <div className="flex items-center gap-3">
-            {/* Hamburger button for mobile */}
             <button
               type="button"
               id="mobile-menu-btn"
@@ -316,7 +491,6 @@ export default function ChatScreen({
               </svg>
             </button>
 
-            {/* Title / active chat label */}
             <div className="min-w-0">
               <span className="font-heading text-lg sm:text-xl font-bold tracking-tight text-[var(--color-ink)] block truncate">
                 {activeChatTitle}
@@ -324,7 +498,6 @@ export default function ChatScreen({
             </div>
           </div>
 
-          {/* ── Always-Visible India / International Switch ──────────── */}
           <div className="shrink-0">
             <JurisdictionSwitch
               value={jurisdiction}
@@ -352,8 +525,42 @@ export default function ChatScreen({
           ) : (
             <div className="max-w-3xl mx-auto w-full space-y-6">
               {messages.map((message) => (
-                <MessageBubble key={message.id} message={message} />
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  onSelectCitation={handleSelectCitation}
+                />
               ))}
+
+              {/* ── "Looking through the sources..." Indicator ───────────── */}
+              {isSending && (
+                <div
+                  id="sources-search-indicator"
+                  className="w-full flex justify-start animate-in fade-in duration-200"
+                >
+                  <div className="max-w-[94%] sm:max-w-2xl md:max-w-3xl w-full bg-[var(--color-ivory)] border border-[var(--color-border)] border-l-3 border-l-[var(--color-gold)] rounded-2xl rounded-tl-xs p-4 sm:p-5 shadow-2xs">
+                    <div className="flex items-center gap-2 mb-2.5">
+                      <span className="font-heading font-semibold text-[0.9375rem] tracking-tight text-[var(--color-ink)]">
+                        IP Sakti Sahayak
+                      </span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.75rem] font-semibold tracking-wider uppercase bg-[var(--color-surface)] border border-[var(--color-gold)]/50 text-[var(--color-ink)]">
+                        {jurisdiction === "international" ? "International" : "India"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 py-1">
+                      <span className="relative flex h-3 w-3">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--color-gold)] opacity-75" />
+                        <span className="relative inline-flex rounded-full h-3 w-3 bg-[var(--color-gold)]" />
+                      </span>
+                      <span className="font-serif italic text-[1rem] sm:text-[1.0625rem] text-[var(--color-ink)] font-medium">
+                        Looking through the sources...
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div ref={messagesEndRef} aria-hidden="true" />
             </div>
           )}
@@ -365,8 +572,17 @@ export default function ChatScreen({
           setInput={setInput}
           onSend={handleSendMessage}
           isSending={isSending}
+          disabled={isSending}
         />
       </div>
+
+      {/* ── Citation Detail Side Panel / Bottom Sheet ───────────────── */}
+      <CitationDrawer
+        citation={activeCitation}
+        isOpen={isCitationDrawerOpen}
+        onClose={() => setIsCitationDrawerOpen(false)}
+        jurisdiction={jurisdiction}
+      />
     </div>
   );
 }

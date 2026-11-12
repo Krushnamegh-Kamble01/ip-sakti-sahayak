@@ -2,9 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { SourceDocument } from "@/types/admin";
+import {
+  DOCUMENT_TYPES,
+  type DocumentType,
+  type SourceDocument,
+} from "@/types/admin";
 import { formatJurisdiction } from "@/types/chat";
-import { toggleDocumentStatusAction, deleteDocumentAction } from "./actions";
+import {
+  toggleDocumentStatusAction,
+  deleteDocumentAction,
+  updateDocumentDetailsAction,
+} from "./actions";
 
 interface AdminLibraryViewProps {
   initialDocuments: SourceDocument[];
@@ -17,15 +25,110 @@ export default function AdminLibraryView({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived">("all");
   const [jurisdictionFilter, setJurisdictionFilter] = useState<"all" | "india" | "international">("all");
-  
+
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<SourceDocument | null>(null);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Edit details state
+  const [editingDoc, setEditingDoc] = useState<SourceDocument | null>(null);
+  const [editForm, setEditForm] = useState<{
+    title: string;
+    doc_type: DocumentType;
+    citation_label: string;
+    source_url: string;
+    version: string;
+    effective_date: string;
+  }>({
+    title: "",
+    doc_type: "Act",
+    citation_label: "",
+    source_url: "",
+    version: "",
+    effective_date: "",
+  });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editErrorMessage, setEditErrorMessage] = useState<string | null>(null);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
+    setTimeout(() => setToastMessage(null), 4500);
+  };
+
+  // Open Edit Details Modal
+  const handleOpenEdit = (doc: SourceDocument) => {
+    setEditingDoc(doc);
+    setEditForm({
+      title: doc.title,
+      doc_type: (doc.doc_type as DocumentType) || "Act",
+      citation_label: doc.citation_label,
+      source_url: doc.source_url || "",
+      version: doc.version || "",
+      effective_date: doc.effective_date ? doc.effective_date.split("T")[0] : "",
+    });
+    setEditErrorMessage(null);
+  };
+
+  // Submit Edit Details
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDoc) return;
+
+    if (!editForm.title.trim()) {
+      setEditErrorMessage("Document title cannot be empty.");
+      return;
+    }
+    if (!editForm.citation_label.trim()) {
+      setEditErrorMessage("Citation label cannot be empty.");
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setEditErrorMessage(null);
+
+    try {
+      const result = await updateDocumentDetailsAction({
+        documentId: editingDoc.id,
+        title: editForm.title.trim(),
+        doc_type: editForm.doc_type,
+        citation_label: editForm.citation_label.trim(),
+        source_url: editForm.source_url.trim() || null,
+        version: editForm.version.trim() || null,
+        effective_date: editForm.effective_date.trim() || null,
+      });
+
+      if (result.error || !result.document) {
+        setEditErrorMessage(result.error || "Failed to update document details.");
+        return;
+      }
+
+      const updated = result.document;
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === editingDoc.id
+            ? {
+                ...d,
+                title: updated.title,
+                doc_type: updated.doc_type,
+                citation_label: updated.citation_label,
+                source_url: updated.source_url,
+                version: updated.version,
+                effective_date: updated.effective_date,
+              }
+            : d
+        )
+      );
+
+      setEditingDoc(null);
+      showToast(`Details for "${updated.title}" updated successfully.`);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to update document details.";
+      setEditErrorMessage(msg);
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   // Toggle Archive / Restore
@@ -95,10 +198,10 @@ export default function AdminLibraryView({
             <Link
               href="/app"
               id="admin-back-btn"
-              className="inline-flex items-center gap-2 text-[0.9375rem] font-semibold text-[var(--color-ink)] hover:text-[var(--color-gold)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 text-[1rem] font-semibold text-[var(--color-ink)] hover:text-[var(--color-gold)] transition-colors cursor-pointer"
             >
               <svg
-                className="h-4.5 w-4.5"
+                className="h-5 w-5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -120,14 +223,14 @@ export default function AdminLibraryView({
           <Link
             href="/admin/new"
             id="admin-add-doc-btn"
-            className="inline-flex items-center gap-2 px-4.5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer"
           >
             <svg
-              className="h-4.5 w-4.5 text-[var(--color-gold)] group-hover:text-[var(--color-ivory)]"
+              className="h-4.5 w-4.5 text-[var(--color-gold)]"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
-              strokeWidth={2.2}
+              strokeWidth={2.5}
               aria-hidden="true"
             >
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -144,7 +247,7 @@ export default function AdminLibraryView({
           <div className="space-y-1.5">
             <div className="flex items-center gap-3">
               <div className="h-0.5 w-6 bg-[var(--color-gold)]" aria-hidden="true" />
-              <span className="text-[0.75rem] font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+              <span className="text-[0.8125rem] font-semibold uppercase tracking-widest text-[var(--color-muted)]">
                 Knowledge Base Management
               </span>
             </div>
@@ -156,7 +259,7 @@ export default function AdminLibraryView({
             </p>
           </div>
 
-          <div className="text-left sm:text-right text-[0.875rem] text-[var(--color-muted)]">
+          <div className="text-left sm:text-right text-[0.9375rem] text-[var(--color-muted)]">
             Total Documents: <strong className="font-semibold text-[var(--color-ink)]">{documents.length}</strong>
           </div>
         </div>
@@ -165,17 +268,17 @@ export default function AdminLibraryView({
         {toastMessage && (
           <div
             role="status"
-            className="p-4 rounded-xl border border-[var(--color-gold)]/40 bg-[var(--color-surface)] text-[0.9375rem] text-[var(--color-ink)] flex items-center gap-2.5 shadow-2xs"
+            className="p-4 rounded-xl border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[1rem] text-[var(--color-ink)] flex items-center gap-3 shadow-2xs animate-fadeIn"
           >
             <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-gold)] shrink-0" />
-            <span>{toastMessage}</span>
+            <span className="font-medium">{toastMessage}</span>
           </div>
         )}
 
         {errorMessage && (
           <div
             role="alert"
-            className="p-4 rounded-xl border border-red-300 bg-red-50 text-[0.9375rem] text-red-800 flex items-center gap-2.5 shadow-2xs"
+            className="p-4 rounded-xl border border-red-300 bg-red-50 text-[1rem] text-red-900 flex items-center gap-3 shadow-2xs"
           >
             <span className="h-2.5 w-2.5 rounded-full bg-red-600 shrink-0" />
             <span>{errorMessage}</span>
@@ -187,7 +290,7 @@ export default function AdminLibraryView({
           {/* Search bar */}
           <div className="relative flex-1">
             <svg
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-[var(--color-muted)]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-[var(--color-muted)]"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -202,7 +305,7 @@ export default function AdminLibraryView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by title, citation label, or type..."
-              className="w-full pl-10 pr-4 py-2 text-[0.9375rem] sm:text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none focus:border-[var(--color-gold)]"
+              className="w-full pl-11 pr-4 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none focus:border-[var(--color-gold)]"
             />
           </div>
 
@@ -215,7 +318,7 @@ export default function AdminLibraryView({
               onChange={(e) =>
                 setStatusFilter(e.target.value as "all" | "active" | "archived")
               }
-              className="px-3.5 py-2 text-[0.9375rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
+              className="px-3.5 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
             >
               <option value="all">All Statuses</option>
               <option value="active">Active</option>
@@ -231,7 +334,7 @@ export default function AdminLibraryView({
                   e.target.value as "all" | "india" | "international"
                 )
               }
-              className="px-3.5 py-2 text-[0.9375rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
+              className="px-3.5 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
             >
               <option value="all">All Jurisdictions</option>
               <option value="india">India</option>
@@ -266,7 +369,7 @@ export default function AdminLibraryView({
             <div className="pt-2">
               <Link
                 href="/admin/new"
-                className="inline-flex items-center gap-2 px-4.5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ivory)] text-[0.9375rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ivory)] text-[1rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors"
               >
                 + Add First Document
               </Link>
@@ -278,7 +381,7 @@ export default function AdminLibraryView({
             <div className="hidden lg:block overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs">
               <table className="w-full text-left text-[1rem] border-collapse">
                 <thead>
-                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-hover)]/70 text-[0.75rem] uppercase tracking-wider font-semibold text-[var(--color-muted)] select-none">
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-hover)]/70 text-[0.8125rem] uppercase tracking-wider font-semibold text-[var(--color-muted)] select-none">
                     <th scope="col" className="px-5 py-3.5">Title &amp; Citation</th>
                     <th scope="col" className="px-4 py-3.5">Type</th>
                     <th scope="col" className="px-4 py-3.5">Jurisdiction</th>
@@ -299,7 +402,7 @@ export default function AdminLibraryView({
                             {doc.title}
                           </p>
                           <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[0.875rem] text-[var(--color-muted)]">
+                            <span className="text-[0.9375rem] text-[var(--color-muted)]">
                               {doc.citation_label}
                             </span>
                             {doc.source_url && (
@@ -307,7 +410,7 @@ export default function AdminLibraryView({
                                 href={doc.source_url}
                                 target="_blank"
                                 rel="noreferrer noopener"
-                                className="text-[var(--color-gold)] hover:underline text-[0.75rem]"
+                                className="text-[var(--color-gold)] hover:underline text-[0.8125rem]"
                                 title="Open Source URL"
                               >
                                 ↗ link
@@ -317,36 +420,36 @@ export default function AdminLibraryView({
                         </td>
 
                         {/* Type */}
-                        <td className="px-4 py-4 text-[0.9375rem] text-[var(--color-ink)] whitespace-nowrap">
+                        <td className="px-4 py-4 text-[1rem] text-[var(--color-ink)] whitespace-nowrap">
                           {doc.doc_type}
                         </td>
 
                         {/* Jurisdiction Tag */}
                         <td className="px-4 py-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[0.75rem] font-semibold uppercase tracking-wider bg-[var(--color-surface)] border border-[var(--color-gold)]/50 text-[var(--color-ink)]">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[0.8125rem] font-semibold uppercase tracking-wider bg-[var(--color-surface)] border border-[var(--color-gold)]/50 text-[var(--color-ink)]">
                             {formatJurisdiction(doc.jurisdiction)}
                           </span>
                         </td>
 
                         {/* Version */}
-                        <td className="px-4 py-4 text-[0.875rem] text-[var(--color-muted)] whitespace-nowrap">
+                        <td className="px-4 py-4 text-[0.9375rem] text-[var(--color-muted)] whitespace-nowrap">
                           {doc.version || "—"}
                         </td>
 
                         {/* Chunks */}
-                        <td className="px-4 py-4 text-[0.9375rem] font-medium text-[var(--color-ink)] whitespace-nowrap">
+                        <td className="px-4 py-4 text-[1rem] font-medium text-[var(--color-ink)] whitespace-nowrap">
                           {doc.chunk_count ?? 0}
                         </td>
 
                         {/* Status */}
                         <td className="px-4 py-4 whitespace-nowrap">
                           {doc.status === "active" ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.75rem] font-medium bg-emerald-500/10 text-emerald-800 border border-emerald-500/20">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-emerald-500/10 text-emerald-800 border border-emerald-500/20">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                               Active
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.75rem] font-medium bg-amber-500/10 text-amber-800 border border-amber-500/20">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-amber-500/10 text-amber-800 border border-amber-500/20">
                               <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
                               Archived
                             </span>
@@ -356,12 +459,23 @@ export default function AdminLibraryView({
                         {/* Actions */}
                         <td className="px-5 py-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-2">
+                            {/* Edit Details Action Button */}
+                            <button
+                              type="button"
+                              id={`edit-details-btn-${doc.id}`}
+                              disabled={isBusy}
+                              onClick={() => handleOpenEdit(doc)}
+                              className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] text-[0.9375rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              Edit details
+                            </button>
+
                             <button
                               type="button"
                               id={`toggle-status-btn-${doc.id}`}
                               disabled={isBusy}
                               onClick={() => handleToggleStatus(doc)}
-                              className="px-3 py-1.5 rounded-lg border border-[var(--color-gold)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[0.875rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-lg border border-[var(--color-gold)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[0.9375rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
                             >
                               {doc.status === "active" ? "Archive" : "Restore"}
                             </button>
@@ -371,7 +485,7 @@ export default function AdminLibraryView({
                               id={`delete-doc-btn-${doc.id}`}
                               disabled={isBusy}
                               onClick={() => setConfirmDeleteDoc(doc)}
-                              className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300 text-[0.875rem] font-semibold text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300 text-[0.9375rem] font-semibold text-red-700 transition-colors cursor-pointer disabled:opacity-50"
                             >
                               Delete
                             </button>
@@ -401,14 +515,14 @@ export default function AdminLibraryView({
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.75rem] font-semibold uppercase tracking-wider bg-[var(--color-ivory)] border border-[var(--color-gold)]/50 text-[var(--color-ink)]">
                             {formatJurisdiction(doc.jurisdiction)}
                           </span>
-                          <span className="text-[0.8125rem] font-medium text-[var(--color-muted)]">
+                          <span className="text-[0.875rem] font-medium text-[var(--color-muted)]">
                             {doc.doc_type}
                           </span>
                         </div>
                         <h3 className="font-heading text-xl font-semibold text-[var(--color-ink)] leading-snug">
                           {doc.title}
                         </h3>
-                        <p className="text-[0.875rem] text-[var(--color-muted)] mt-0.5">
+                        <p className="text-[0.9375rem] text-[var(--color-muted)] mt-0.5">
                           {doc.citation_label}
                         </p>
                       </div>
@@ -416,12 +530,12 @@ export default function AdminLibraryView({
                       {/* Status */}
                       <div className="shrink-0">
                         {doc.status === "active" ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.75rem] font-medium bg-emerald-500/10 text-emerald-800 border border-emerald-500/20">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-emerald-500/10 text-emerald-800 border border-emerald-500/20">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                             Active
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.75rem] font-medium bg-amber-500/10 text-amber-800 border border-amber-500/20">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-amber-500/10 text-amber-800 border border-amber-500/20">
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
                             Archived
                           </span>
@@ -430,19 +544,29 @@ export default function AdminLibraryView({
                     </div>
 
                     {/* Metadata details */}
-                    <div className="pt-2 border-t border-[var(--color-border)]/60 flex items-center justify-between text-[0.875rem] text-[var(--color-muted)]">
+                    <div className="pt-2 border-t border-[var(--color-border)]/60 flex items-center justify-between text-[0.9375rem] text-[var(--color-muted)]">
                       <span>Version: <strong className="font-semibold text-[var(--color-ink)]">{doc.version || "—"}</strong></span>
                       <span>Chunks: <strong className="font-semibold text-[var(--color-ink)]">{doc.chunk_count ?? 0}</strong></span>
                     </div>
 
                     {/* Action buttons */}
-                    <div className="pt-2 flex items-center justify-end gap-2.5">
+                    <div className="pt-2 flex items-center justify-end gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        id={`mobile-edit-btn-${doc.id}`}
+                        disabled={isBusy}
+                        onClick={() => handleOpenEdit(doc)}
+                        className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[0.9375rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Edit details
+                      </button>
+
                       <button
                         type="button"
                         id={`mobile-toggle-btn-${doc.id}`}
                         disabled={isBusy}
                         onClick={() => handleToggleStatus(doc)}
-                        className="px-3.5 py-2 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[0.875rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
+                        className="px-3.5 py-2 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[0.9375rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {doc.status === "active" ? "Archive" : "Restore"}
                       </button>
@@ -452,7 +576,7 @@ export default function AdminLibraryView({
                         id={`mobile-delete-btn-${doc.id}`}
                         disabled={isBusy}
                         onClick={() => setConfirmDeleteDoc(doc)}
-                        className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-[0.875rem] font-semibold text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                        className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-[0.9375rem] font-semibold text-red-700 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         Delete
                       </button>
@@ -465,13 +589,252 @@ export default function AdminLibraryView({
         )}
       </main>
 
+      {/* ── EDIT DETAILS MODAL ─────────────────────────────────────── */}
+      {editingDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-doc-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2A24]/60 backdrop-blur-xs overflow-y-auto"
+        >
+          <div className="w-full max-w-xl rounded-2xl border border-[var(--color-border)] bg-[var(--color-ivory)] p-6 sm:p-8 space-y-6 shadow-2xl my-8">
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--color-border)]">
+              <div>
+                <span className="text-[0.75rem] uppercase tracking-widest text-[var(--color-gold)] font-semibold block mb-1">
+                  Metadata Update
+                </span>
+                <h2
+                  id="edit-doc-modal-title"
+                  className="font-heading text-2xl sm:text-3xl font-semibold text-[var(--color-ink)]"
+                >
+                  Edit Document Details
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setEditingDoc(null)}
+                className="text-[var(--color-muted)] hover:text-[var(--color-ink)] p-1 rounded-lg transition-colors cursor-pointer"
+                aria-label="Close dialog"
+              >
+                <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Error in modal */}
+            {editErrorMessage && (
+              <div
+                role="alert"
+                className="p-4 rounded-xl border border-red-300 bg-red-50 text-[1rem] text-red-900 flex items-start gap-3 shadow-2xs"
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-red-600 mt-2 shrink-0" />
+                <span>{editErrorMessage}</span>
+              </div>
+            )}
+
+            {/* Non-editable Jurisdiction Banner */}
+            <div className="p-3.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-between gap-3 text-[0.9375rem]">
+              <div className="flex items-center gap-2">
+                <svg className="h-4.5 w-4.5 text-[var(--color-gold)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                </svg>
+                <span className="text-[var(--color-muted)]">Jurisdiction:</span>
+                <strong className="font-semibold text-[var(--color-ink)]">
+                  {formatJurisdiction(editingDoc.jurisdiction)}
+                </strong>
+              </div>
+              <span className="text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                Non-editable
+              </span>
+            </div>
+
+            {/* Edit Form */}
+            <form onSubmit={handleSaveEdit} className="space-y-4.5">
+              {/* Title */}
+              <div>
+                <label
+                  htmlFor="edit-doc-title"
+                  className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-1.5"
+                >
+                  Document Title <span className="text-red-700">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="edit-doc-title"
+                  required
+                  disabled={isSavingEdit}
+                  value={editForm.title}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, title: e.target.value })
+                  }
+                  className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)]"
+                />
+              </div>
+
+              {/* Doc Type */}
+              <div>
+                <label
+                  htmlFor="edit-doc-type"
+                  className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-1.5"
+                >
+                  Document Type <span className="text-red-700">*</span>
+                </label>
+                <select
+                  id="edit-doc-type"
+                  disabled={isSavingEdit}
+                  value={editForm.doc_type}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      doc_type: e.target.value as DocumentType,
+                    })
+                  }
+                  className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
+                >
+                  {DOCUMENT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Citation Label */}
+              <div>
+                <label
+                  htmlFor="edit-doc-citation"
+                  className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-1.5"
+                >
+                  Citation Label <span className="text-red-700">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="edit-doc-citation"
+                  required
+                  disabled={isSavingEdit}
+                  value={editForm.citation_label}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, citation_label: e.target.value })
+                  }
+                  className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)]"
+                />
+              </div>
+
+              {/* Source URL & Version */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="edit-doc-source-url"
+                    className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-1.5"
+                  >
+                    Source URL
+                  </label>
+                  <input
+                    type="url"
+                    id="edit-doc-source-url"
+                    disabled={isSavingEdit}
+                    value={editForm.source_url}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, source_url: e.target.value })
+                    }
+                    placeholder="https://..."
+                    className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-doc-version"
+                    className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-1.5"
+                  >
+                    Version
+                  </label>
+                  <input
+                    type="text"
+                    id="edit-doc-version"
+                    disabled={isSavingEdit}
+                    value={editForm.version}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, version: e.target.value })
+                    }
+                    placeholder="e.g. As amended in 2005"
+                    className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)]"
+                  />
+                </div>
+              </div>
+
+              {/* Effective Date */}
+              <div>
+                <label
+                  htmlFor="edit-doc-effective-date"
+                  className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-1.5"
+                >
+                  Effective Date
+                </label>
+                <input
+                  type="date"
+                  id="edit-doc-effective-date"
+                  disabled={isSavingEdit}
+                  value={editForm.effective_date}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      effective_date: e.target.value,
+                    })
+                  }
+                  className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)]"
+                />
+              </div>
+
+              {/* Buttons */}
+              <div className="pt-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 border-t border-[var(--color-border)]">
+                <button
+                  type="button"
+                  id="cancel-edit-doc-btn"
+                  onClick={() => setEditingDoc(null)}
+                  disabled={isSavingEdit}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[1rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  id="save-edit-doc-btn"
+                  disabled={isSavingEdit}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingEdit ? (
+                    <>
+                      <svg
+                        className="animate-spin h-4.5 w-4.5 text-[var(--color-gold)]"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                      </svg>
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <span>Save Changes</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ── Confirmation Modal for Permanent Delete ────────────────── */}
       {confirmDeleteDoc && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-delete-doc-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2A24]/50"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2A24]/60 backdrop-blur-xs"
         >
           <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-ivory)] p-6 space-y-4.5 shadow-xl">
             <div className="flex items-start gap-3.5">
@@ -495,7 +858,7 @@ export default function AdminLibraryView({
                 >
                   Delete document permanently?
                 </h3>
-                <p className="text-[0.875rem] text-[var(--color-muted)] leading-relaxed">
+                <p className="text-[0.9375rem] text-[var(--color-muted)] leading-relaxed">
                   This permanently removes <strong>&quot;{confirmDeleteDoc.title}&quot;</strong> and all of its <strong>{confirmDeleteDoc.chunk_count ?? 0} indexed chunks</strong> from the database. This action cannot be undone.
                 </p>
               </div>
@@ -506,7 +869,7 @@ export default function AdminLibraryView({
                 type="button"
                 id="cancel-delete-doc-btn"
                 onClick={() => setConfirmDeleteDoc(null)}
-                className="px-4.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[0.875rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                className="px-5 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[0.9375rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -516,7 +879,7 @@ export default function AdminLibraryView({
                 id="confirm-delete-doc-btn"
                 disabled={actionInProgress === confirmDeleteDoc.id}
                 onClick={() => handleDelete(confirmDeleteDoc.id)}
-                className="px-4.5 py-2.5 rounded-xl bg-red-700 text-[0.875rem] font-semibold text-white hover:bg-red-800 transition-colors cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-red-700 text-[0.9375rem] font-semibold text-white hover:bg-red-800 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {actionInProgress === confirmDeleteDoc.id ? "Deleting..." : "Delete Forever"}
               </button>

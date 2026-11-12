@@ -3,7 +3,13 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { DOCUMENT_TYPES, type DocumentType, type DocumentJurisdiction, type SourceDocument, type ChunkDraft } from "@/types/admin";
+import {
+  DOCUMENT_TYPES,
+  type DocumentType,
+  type DocumentJurisdiction,
+  type SourceDocument,
+  type ChunkDraft,
+} from "@/types/admin";
 import {
   parseDocumentTextAction,
   createDraftDocumentAction,
@@ -14,6 +20,12 @@ import {
 
 interface AddDocumentFormProps {
   existingDocuments: SourceDocument[];
+}
+
+interface PreviewState {
+  chunks: ChunkDraft[];
+  totalChunks: number;
+  characterCount: number;
 }
 
 export default function AddDocumentForm({
@@ -36,7 +48,12 @@ export default function AddDocumentForm({
   const [pastedText, setPastedText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  // Submission / progress state
+  // Preview & analysis state (Step 1 -> Preview -> Step 2)
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [previewData, setPreviewData] = useState<PreviewState | null>(null);
+  const [showAllSectionRefs, setShowAllSectionRefs] = useState(false);
+
+  // Embedding / Saving progress state
   const [isProcessing, setIsProcessing] = useState(false);
   const [progressStage, setProgressStage] = useState<string>("");
   const [progressPercent, setProgressPercent] = useState<number>(0);
@@ -62,7 +79,12 @@ export default function AddDocumentForm({
     setSelectedFile(file);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  /**
+   * Phase 1: Validates form input, extracts text, and generates chunks
+   * WITHOUT storing anything in the database or calling embeddings.
+   * Displays the preview step.
+   */
+  const handleAnalyzeAndPreview = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -84,16 +106,12 @@ export default function AddDocumentForm({
       return;
     }
 
-    setIsProcessing(true);
-    setProgressPercent(5);
-    setProgressStage("Extracting text and analyzing legal section headings...");
-
-    let createdDocId: string | null = null;
+    setIsAnalyzing(true);
 
     try {
-      // ── Step 1: Parse Text and Generate Chunks ───────────────────
       const formData = new FormData();
       formData.set("mode", contentMode);
+      formData.set("doc_type", docType);
       if (contentMode === "paste") {
         formData.set("text", pastedText.trim());
       } else if (selectedFile) {
@@ -105,13 +123,56 @@ export default function AddDocumentForm({
         throw new Error(parseResult.error || "Failed to parse document text.");
       }
 
-      const chunks: ChunkDraft[] = parseResult.chunks;
-      const totalChunks = chunks.length;
+      setPreviewData({
+        chunks: parseResult.chunks,
+        totalChunks: parseResult.totalChunks || parseResult.chunks.length,
+        characterCount: parseResult.characterCount || 0,
+      });
+      setShowAllSectionRefs(false);
+    } catch (err: unknown) {
+      console.error("Text analysis failed:", err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred while analyzing the document text.";
+      setErrorMessage(msg);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
-      setProgressPercent(20);
-      setProgressStage(`Identified ${totalChunks} structured chunks. Creating document record...`);
+  /**
+   * Cancel preview: returns to the form editor with state intact.
+   * Nothing has been stored or embedded.
+   */
+  const handleCancelPreview = () => {
+    setPreviewData(null);
+    setShowAllSectionRefs(false);
+    setErrorMessage(null);
+  };
 
-      // ── Step 2: Create Draft Document Record ─────────────────────
+  /**
+   * Phase 2: Triggered ONLY when user clicks "Continue and save".
+   * Creates the document record and embeds chunks in batches.
+   */
+  const handleContinueAndSave = async () => {
+    if (!previewData || previewData.chunks.length === 0) {
+      setErrorMessage("No chunks available to save. Please review the document input.");
+      return;
+    }
+
+    const chunks = previewData.chunks;
+    const totalChunks = chunks.length;
+
+    setIsProcessing(true);
+    setProgressPercent(10);
+    setProgressStage(`Initializing document record for ${totalChunks} sections...`);
+    setErrorMessage(null);
+
+    let createdDocId: string | null = null;
+
+    try {
+      // ── Step 1: Create Draft Document Record ─────────────────────
       const createResult = await createDraftDocumentAction({
         title: title.trim(),
         doc_type: docType,
@@ -127,10 +188,9 @@ export default function AddDocumentForm({
       }
 
       createdDocId = createResult.documentId;
-      setProgressPercent(25);
+      setProgressPercent(20);
 
-      // ── Step 3: Embed & Insert in Batches ─────────────────────────
-      // Batch size of 10 chunks per call with polite pauses and backoff
+      // ── Step 2: Embed & Insert in Batches ─────────────────────────
       const BATCH_SIZE = 10;
       const MAX_ATTEMPTS = 5;
       let insertedCount = 0;
@@ -140,7 +200,6 @@ export default function AddDocumentForm({
         const batch = chunks.slice(i, i + BATCH_SIZE);
         const batchNum = Math.floor(i / BATCH_SIZE) + 1;
 
-        // Polite pause between batches to stay under Gemini free-tier rate limits
         if (i > 0) {
           await new Promise((resolve) => setTimeout(resolve, 1500));
         }
@@ -161,20 +220,20 @@ export default function AddDocumentForm({
             chunks: batch,
           });
 
-          // Check if daily quota is exhausted
           if (result.dailyQuotaExhausted) {
             throw new Error(
-              result.error || "Gemini's free quota is used up for now. Try again later."
+              result.error ||
+                "Gemini's free quota is used up for now. Try again later."
             );
           }
 
-          // Handle rate limit (429 / 503)
           if (result.rateLimited) {
             if (attempt >= MAX_ATTEMPTS) {
-              throw new Error("Gemini's free quota is used up for now. Try again later.");
+              throw new Error(
+                "Gemini's free quota is used up for now. Try again later."
+              );
             }
 
-            // Respect API retry delay if provided, else exponential backoff
             let waitSec =
               result.retryAfterSeconds && result.retryAfterSeconds > 0
                 ? result.retryAfterSeconds + 1
@@ -182,10 +241,9 @@ export default function AddDocumentForm({
 
             waitSec = Math.max(5, waitSec);
 
-            // Real-time second countdown so the UI actively updates and never appears frozen
             for (let s = waitSec; s > 0; s--) {
               setProgressStage(
-                `Embedded ${insertedCount} of ${totalChunks} sections, waiting for the rate limit (${s}s)...`
+                `Embedded ${insertedCount} of ${totalChunks} sections, waiting for rate limit (${s}s)...`
               );
               await new Promise((resolve) => setTimeout(resolve, 1000));
             }
@@ -200,7 +258,6 @@ export default function AddDocumentForm({
             throw new Error(result.error);
           }
 
-          // Batch successfully embedded and indexed
           batchSuccess = true;
           insertedCount += batch.length;
           const calcPercent = 20 + Math.round((insertedCount / totalChunks) * 72);
@@ -211,7 +268,7 @@ export default function AddDocumentForm({
         }
       }
 
-      // ── Step 4: Finalize Document & Handle Replacement ───────────
+      // ── Step 3: Finalize Document & Handle Replacement ───────────
       setProgressStage("Finalizing document status and metadata...");
       setProgressPercent(96);
 
@@ -228,10 +285,12 @@ export default function AddDocumentForm({
       }, 800);
     } catch (err: unknown) {
       console.error("Document upload/embedding failed:", err);
-      const msg = err instanceof Error ? err.message : "An unexpected error occurred during processing.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred during processing.";
       setErrorMessage(msg);
 
-      // Rollback cleanup if document was partly saved
       if (createdDocId) {
         setProgressStage("Cleaning up incomplete document from database...");
         await cleanupFailedDocumentAction(createdDocId);
@@ -241,6 +300,12 @@ export default function AddDocumentForm({
     }
   };
 
+  // Preview helper values
+  const previewChunks = previewData?.chunks || [];
+  const firstFew = previewChunks.slice(0, 4);
+  const lastFew = previewChunks.length > 4 ? previewChunks.slice(-4) : [];
+  const hiddenCount = Math.max(0, previewChunks.length - firstFew.length - lastFew.length);
+
   return (
     <div className="min-h-dvh flex flex-col w-full bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans">
       {/* ── Top Header ─────────────────────────────────────────────── */}
@@ -249,10 +314,10 @@ export default function AddDocumentForm({
           <Link
             href="/admin"
             id="admin-form-back-btn"
-            className="inline-flex items-center gap-2 text-[0.9375rem] font-semibold text-[var(--color-ink)] hover:text-[var(--color-gold)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 text-[1rem] font-semibold text-[var(--color-ink)] hover:text-[var(--color-gold)] transition-colors cursor-pointer"
           >
             <svg
-              className="h-4.5 w-4.5"
+              className="h-5 w-5"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -264,26 +329,26 @@ export default function AddDocumentForm({
             <span>Back to Library</span>
           </Link>
 
-          <span className="text-[0.75rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold">
+          <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold">
             Add Source Document
           </span>
         </div>
       </header>
 
-      {/* ── Main Form Section ───────────────────────────────────────── */}
+      {/* ── Main Content Section ───────────────────────────────────── */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="space-y-2 mb-8">
           <div className="flex items-center gap-3">
             <div className="h-0.5 w-6 bg-[var(--color-gold)]" aria-hidden="true" />
-            <span className="text-[0.75rem] font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+            <span className="text-[0.8125rem] font-semibold uppercase tracking-widest text-[var(--color-muted)]">
               Index Document
             </span>
           </div>
           <h1 className="font-heading text-3xl sm:text-4xl font-normal text-[var(--color-ink)]">
             Add Source Material
           </h1>
-          <p className="text-[1rem] text-[var(--color-muted)] max-w-xl leading-relaxed">
-            Upload an Act, Rule, Treaty, or Guideline. Text will be automatically chunked by legal section headings and embedded with Gemini (768-dimensional vectors).
+          <p className="text-[1rem] text-[var(--color-muted)] max-w-2xl leading-relaxed">
+            Upload an Act, Rule, Treaty, or Guideline. Sections, Rules, and Articles will be detected automatically with chapter context and previewed before saving.
           </p>
         </div>
 
@@ -296,13 +361,13 @@ export default function AddDocumentForm({
             <span className="h-2.5 w-2.5 rounded-full bg-red-600 mt-2 shrink-0" aria-hidden="true" />
             <div className="flex-1 min-w-0">
               <strong className="font-semibold block text-[1rem] text-red-950">
-                {errorMessage.includes("quota") ? "Quota Limit Reached" : "Upload Error"}
+                {errorMessage.includes("quota") ? "Quota Limit Reached" : "Notice / Error"}
               </strong>
-              <p className="mt-1 text-[0.9375rem] sm:text-[1rem] leading-relaxed text-red-900 break-words">
+              <p className="mt-1 text-[1rem] leading-relaxed text-red-900 break-words">
                 {errorMessage}
               </p>
               {errorMessage.includes("quota") && (
-                <p className="mt-2 text-[0.8125rem] sm:text-[0.875rem] text-red-800/80 leading-normal">
+                <p className="mt-2 text-[0.875rem] text-red-800/80 leading-normal">
                   Any incomplete document data was automatically rolled back so no half-uploaded file is left behind.
                 </p>
               )}
@@ -310,36 +375,211 @@ export default function AddDocumentForm({
           </div>
         )}
 
-        {/* Progress indicator during submission */}
+        {/* Progress indicator during saving & embedding */}
         {isProcessing && (
           <div
             aria-live="polite"
-            className="mb-8 p-5 sm:p-6 rounded-2xl border border-[var(--color-gold)]/70 bg-[var(--color-surface)] shadow-2xs space-y-3.5"
+            className="mb-8 p-5 sm:p-6 rounded-2xl border border-[var(--color-gold)] bg-[var(--color-surface)] shadow-2xs space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[0.9375rem] sm:text-[1rem] font-medium text-[var(--color-ink)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[1rem] font-medium text-[var(--color-ink)]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-gold)] animate-pulse shrink-0" aria-hidden="true" />
+                <span className="inline-block h-3 w-3 rounded-full bg-[var(--color-gold)] animate-pulse shrink-0" aria-hidden="true" />
                 <span className="leading-snug break-words">{progressStage}</span>
               </div>
-              <span className="font-bold text-[var(--color-gold)] self-end sm:self-auto shrink-0 tabular-nums text-[1rem]">
+              <span className="font-bold text-[var(--color-gold)] self-end sm:self-auto shrink-0 tabular-nums text-[1.125rem]">
                 {progressPercent}%
               </span>
             </div>
             {/* Progress bar track */}
-            <div className="w-full h-2.5 rounded-full bg-[var(--color-border)] overflow-hidden">
+            <div className="w-full h-3 rounded-full bg-[var(--color-border)] overflow-hidden">
               <div
                 className="h-full bg-[var(--color-gold)] transition-all duration-300 rounded-full"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
-            <p className="text-[0.8125rem] sm:text-[0.875rem] text-[var(--color-muted)] leading-relaxed">
+            <p className="text-[0.9375rem] text-[var(--color-muted)] leading-relaxed">
               Embedding and indexing chunks safely in batches. Please keep this browser window open.
             </p>
           </div>
         )}
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
+        {/* ── PREVIEW VIEW: Shown when previewData is ready but before saving ── */}
+        {previewData && !isProcessing && (
+          <div className="mb-8 rounded-2xl border-2 border-[var(--color-gold)] bg-[var(--color-surface)] p-6 sm:p-8 space-y-6 shadow-md animate-fadeIn">
+            <div className="flex items-center justify-between flex-wrap gap-3 pb-4 border-b border-[var(--color-border)]">
+              <div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[0.8125rem] font-semibold uppercase tracking-wider bg-[var(--color-ivory)] border border-[var(--color-gold)] text-[var(--color-ink)] mb-2">
+                  <span>Step 2 of 2: Preview Before Saving</span>
+                </div>
+                <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-[var(--color-ink)]">
+                  Review Detected Sections
+                </h2>
+              </div>
+
+              <div className="text-right">
+                <span className="block text-2xl sm:text-3xl font-bold text-[var(--color-gold)]">
+                  {previewData.totalChunks}
+                </span>
+                <span className="text-[0.875rem] text-[var(--color-muted)] font-medium">
+                  {previewData.totalChunks === 1 ? "Section Found" : "Sections Found"}
+                </span>
+              </div>
+            </div>
+
+            {/* Document summary strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 p-4 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)] text-[0.9375rem]">
+              <div>
+                <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">Title</span>
+                <span className="font-semibold text-[var(--color-ink)] break-words">{title}</span>
+              </div>
+              <div>
+                <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">Doc Type</span>
+                <span className="font-semibold text-[var(--color-ink)]">{docType}</span>
+              </div>
+              <div>
+                <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">Citation Label</span>
+                <span className="font-semibold text-[var(--color-ink)] break-words">{citationLabel}</span>
+              </div>
+              <div>
+                <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">Content Size</span>
+                <span className="font-semibold text-[var(--color-ink)]">
+                  {Math.round(previewData.characterCount / 5).toLocaleString()} words
+                </span>
+              </div>
+            </div>
+
+            {/* Section Ref labels preview */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[1rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider">
+                  Provision Sequence Preview
+                </h3>
+                {previewChunks.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSectionRefs(!showAllSectionRefs)}
+                    className="text-[0.875rem] font-semibold text-[var(--color-gold)] hover:underline cursor-pointer"
+                  >
+                    {showAllSectionRefs ? "Show First & Last Only" : `View All (${previewChunks.length})`}
+                  </button>
+                )}
+              </div>
+
+              {!showAllSectionRefs ? (
+                <div className="p-4 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)] space-y-3">
+                  {/* First few sections */}
+                  <div>
+                    <span className="block text-[0.8125rem] text-[var(--color-muted)] uppercase tracking-wider font-semibold mb-2">
+                      First Sections:
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {firstFew.map((chunk, idx) => (
+                        <span
+                          key={`first-${idx}`}
+                          className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
+                        >
+                          {chunk.section_ref}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Ellipsis bridge */}
+                  {hiddenCount > 0 && (
+                    <div className="py-2 text-center text-[0.875rem] text-[var(--color-muted)] font-medium flex items-center justify-center gap-3">
+                      <div className="h-px w-12 bg-[var(--color-border)]" />
+                      <span>• • • {hiddenCount} intermediate sections • • •</span>
+                      <div className="h-px w-12 bg-[var(--color-border)]" />
+                    </div>
+                  )}
+
+                  {/* Last few sections */}
+                  {lastFew.length > 0 && (
+                    <div>
+                      <span className="block text-[0.8125rem] text-[var(--color-muted)] uppercase tracking-wider font-semibold mb-2">
+                        Last Sections:
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {lastFew.map((chunk, idx) => (
+                          <span
+                            key={`last-${idx}`}
+                            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
+                          >
+                            {chunk.section_ref}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)] max-h-64 overflow-y-auto space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {previewChunks.map((chunk, idx) => (
+                      <span
+                        key={`all-${idx}`}
+                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
+                      >
+                        {chunk.section_ref}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Confirmation advisory */}
+            <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 text-amber-950 flex items-start gap-3">
+              <svg
+                className="h-5 w-5 text-amber-700 mt-0.5 shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+              </svg>
+              <p className="text-[1rem] leading-relaxed">
+                <strong>Nothing is stored yet.</strong> Please confirm that the provision labels above match the sections in your source document. Clicking <em>Continue and save</em> will store the document and start generating vector embeddings.
+              </p>
+            </div>
+
+            {/* Preview Action Buttons */}
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                id="admin-cancel-preview-btn"
+                onClick={handleCancelPreview}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-ivory)] text-[1rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center"
+              >
+                Cancel &amp; Edit Text
+              </button>
+
+              <button
+                type="button"
+                id="admin-continue-save-btn"
+                onClick={handleContinueAndSave}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer"
+              >
+                <span>Continue and save</span>
+                <svg
+                  className="h-4.5 w-4.5 text-[var(--color-gold)]"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2.5}
+                  aria-hidden="true"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── FORM INPUT SECTION ───────────────────────────────────── */}
+        <form onSubmit={handleAnalyzeAndPreview} className="space-y-6">
           <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8 space-y-6 shadow-2xs">
             {/* Row 1: Title */}
             <div>
@@ -349,7 +589,7 @@ export default function AddDocumentForm({
               <input
                 type="text"
                 id="doc-title-input"
-                disabled={isProcessing}
+                disabled={isAnalyzing || isProcessing}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. The Patents Act, 1970"
@@ -366,7 +606,7 @@ export default function AddDocumentForm({
                 </label>
                 <select
                   id="doc-type-select"
-                  disabled={isProcessing}
+                  disabled={isAnalyzing || isProcessing}
                   value={docType}
                   onChange={(e) => setDocType(e.target.value as DocumentType)}
                   className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
@@ -385,7 +625,7 @@ export default function AddDocumentForm({
                 </label>
                 <select
                   id="doc-jurisdiction-select"
-                  disabled={isProcessing}
+                  disabled={isAnalyzing || isProcessing}
                   value={jurisdiction}
                   onChange={(e) => setJurisdiction(e.target.value as DocumentJurisdiction)}
                   className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
@@ -405,7 +645,7 @@ export default function AddDocumentForm({
                 <input
                   type="text"
                   id="doc-citation-input"
-                  disabled={isProcessing}
+                  disabled={isAnalyzing || isProcessing}
                   value={citationLabel}
                   onChange={(e) => setCitationLabel(e.target.value)}
                   placeholder="e.g. Patents Act, 1970 (Act No. 39 of 1970)"
@@ -421,7 +661,7 @@ export default function AddDocumentForm({
                 <input
                   type="text"
                   id="doc-version-input"
-                  disabled={isProcessing}
+                  disabled={isAnalyzing || isProcessing}
                   value={version}
                   onChange={(e) => setVersion(e.target.value)}
                   placeholder="e.g. As amended by Act 15 of 2005"
@@ -439,7 +679,7 @@ export default function AddDocumentForm({
                 <input
                   type="url"
                   id="doc-source-url-input"
-                  disabled={isProcessing}
+                  disabled={isAnalyzing || isProcessing}
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
                   placeholder="https://ipindia.gov.in/..."
@@ -454,7 +694,7 @@ export default function AddDocumentForm({
                 <input
                   type="date"
                   id="doc-effective-date-input"
-                  disabled={isProcessing}
+                  disabled={isAnalyzing || isProcessing}
                   value={effectiveDate}
                   onChange={(e) => setEffectiveDate(e.target.value)}
                   className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)]"
@@ -469,7 +709,7 @@ export default function AddDocumentForm({
               </label>
               <select
                 id="doc-replaces-select"
-                disabled={isProcessing}
+                disabled={isAnalyzing || isProcessing}
                 value={replacesId}
                 onChange={(e) => setReplacesId(e.target.value)}
                 className="w-full px-4 py-2.5 text-[1rem] bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-gold)] cursor-pointer"
@@ -483,7 +723,7 @@ export default function AddDocumentForm({
                     </option>
                   ))}
               </select>
-              <p className="mt-1.5 text-[0.8125rem] text-[var(--color-muted)]">
+              <p className="mt-1.5 text-[0.875rem] text-[var(--color-muted)]">
                 Selecting a document here will automatically archive the previous version upon successful indexing.
               </p>
             </div>
@@ -526,14 +766,14 @@ export default function AddDocumentForm({
                 <div>
                   <textarea
                     id="doc-pasted-text"
-                    disabled={isProcessing}
+                    disabled={isAnalyzing || isProcessing}
                     rows={12}
                     value={pastedText}
                     onChange={(e) => setPastedText(e.target.value)}
-                    placeholder="Paste the full statute, rule, treaty, or guideline text here... Legal headings like 'Section 3', 'Article 15', or 'Rule 7' will be recognized automatically."
+                    placeholder="Paste the full statute, rule, treaty, or guideline text here... Sections (e.g. '11. Application for registration.—(1)...'), Rules ('Rule 7'), Articles ('Article 15'), and Schedules will be extracted and previewed before saving."
                     className="w-full px-4 py-3 text-[1rem] leading-relaxed bg-[var(--color-ivory)] border border-[var(--color-border)] rounded-xl text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none focus:border-[var(--color-gold)] resize-y"
                   />
-                  <div className="mt-1 flex justify-between text-[0.8125rem] text-[var(--color-muted)]">
+                  <div className="mt-1 flex justify-between text-[0.875rem] text-[var(--color-muted)]">
                     <span>Legal section headings will be recognized automatically.</span>
                     <span>{pastedText.split(/\s+/).filter(Boolean).length} words</span>
                   </div>
@@ -565,7 +805,7 @@ export default function AddDocumentForm({
                     type="file"
                     id="doc-pdf-upload"
                     accept="application/pdf"
-                    disabled={isProcessing}
+                    disabled={isAnalyzing || isProcessing}
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -573,7 +813,7 @@ export default function AddDocumentForm({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-4 py-2 rounded-xl border border-[var(--color-gold)] bg-[var(--color-surface)] text-[0.875rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-xl border border-[var(--color-gold)] bg-[var(--color-surface)] text-[0.9375rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     >
                       {selectedFile ? "Choose Different PDF" : "Browse PDF"}
                     </button>
@@ -584,24 +824,24 @@ export default function AddDocumentForm({
           </div>
 
           {/* Form Actions */}
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-2">
             <Link
               href="/admin"
-              className="px-5 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[0.9375rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[1rem] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer text-center"
             >
               Cancel
             </Link>
 
             <button
               type="submit"
-              id="admin-save-doc-btn"
-              disabled={isProcessing}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              id="admin-preview-doc-btn"
+              disabled={isAnalyzing || isProcessing}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isProcessing ? (
+              {isAnalyzing ? (
                 <>
                   <svg
-                    className="animate-spin h-4.5 w-4.5 text-[var(--color-gold)]"
+                    className="animate-spin h-5 w-5 text-[var(--color-gold)]"
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -610,10 +850,10 @@ export default function AddDocumentForm({
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                   </svg>
-                  <span>Indexing Document...</span>
+                  <span>Detecting Sections &amp; Preparing Preview...</span>
                 </>
               ) : (
-                <span>Save &amp; Index Document</span>
+                <span>Preview Sections Before Saving</span>
               )}
             </button>
           </div>

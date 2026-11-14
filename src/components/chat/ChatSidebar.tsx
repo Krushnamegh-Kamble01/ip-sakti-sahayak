@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { Chat } from "@/types/chat";
 import { formatJurisdiction } from "@/types/chat";
 import SignOutButton from "@/app/app/SignOutButton";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface ChatSidebarProps {
   chats: Chat[];
@@ -72,25 +73,28 @@ export default function ChatSidebar({
             </span>
           </Link>
 
-          {/* Close button on mobile */}
-          <button
-            type="button"
-            id="mobile-close-sidebar-btn"
-            onClick={onCloseMobile}
-            className="lg:hidden p-1.5 rounded-lg text-[var(--color-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-ivory)] cursor-pointer"
-            aria-label="Close sidebar"
-          >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-              aria-hidden="true"
+          <div className="flex items-center gap-1.5">
+            <ThemeToggle />
+            {/* Close button on mobile */}
+            <button
+              type="button"
+              id="mobile-close-sidebar-btn"
+              onClick={onCloseMobile}
+              className="lg:hidden p-1.5 rounded-lg text-[var(--color-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-ivory)] cursor-pointer"
+              aria-label="Close sidebar"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+              <svg
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* New Chat Button */}
@@ -199,7 +203,7 @@ export default function ChatSidebar({
                   onClick={(e) => onDeleteChat(chat.id, e)}
                   title="Move to Trash"
                   aria-label={`Move chat ${chat.title} to Trash`}
-                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-[var(--color-muted)] hover:text-red-700 hover:bg-red-50 transition-all cursor-pointer"
+                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-[var(--color-muted)] hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all cursor-pointer"
                 >
                   <svg
                     className="h-4 w-4"
@@ -331,7 +335,7 @@ export default function ChatSidebar({
       >
         {/* Backdrop */}
         <div
-          className="absolute inset-0 bg-[#1F2A24]/40"
+          className="absolute inset-0 bg-[var(--color-overlay)]"
           onClick={onCloseMobile}
         />
 

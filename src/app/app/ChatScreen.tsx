@@ -10,6 +10,7 @@ import MessageBubble from "@/components/chat/MessageBubble";
 import EmptyChatState from "@/components/chat/EmptyChatState";
 import ChatInput from "@/components/chat/ChatInput";
 import CitationDrawer from "@/components/chat/CitationDrawer";
+import ThemeToggle from "@/components/ThemeToggle";
 import { askQuestionAction } from "./actions";
 
 interface ChatScreenProps {
@@ -511,7 +512,8 @@ export default function ChatScreen({
             </div>
           </div>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            <ThemeToggle />
             <JurisdictionSwitch
               value={jurisdiction}
               onChange={(next) => setJurisdiction(next)}

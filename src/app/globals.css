@@ -1,18 +1,95 @@
 @import "tailwindcss";
 
-/* ── Design tokens ─────────────────────────────────────────────────── */
+@custom-variant dark (&:where(.dark, [data-theme="dark"], :where(.dark, [data-theme="dark"]) *));
+
+/* ── Light Design tokens (Default) ─────────────────────────────────── */
 :root {
+  /* Core brand tokens */
   --color-ivory: #fbf8f1;
   --color-gold: #b8923a;
   --color-gold-hover: #9e7b2e;
   --color-ink: #1f2a24;
   --color-muted: #6b7280;
   --color-border: #e8e2d6;
+  --color-border-subtle: #f0ebe1;
   --color-surface: #f5f1e8;
   --color-surface-hover: #ede8dc;
+  --color-card: #ffffff;
+  --color-card-border: #e8e2d6;
+  --color-gold-light: #fdfbf7;
+  --color-gold-border: #e5d5b5;
+
+  /* Warning / Sequence gaps / Mismatch cards */
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-warning-text: #78350f;
+  --color-warning-title: #92400e;
+  --color-warning-pill-bg: #f5f1e8;
+  --color-warning-pill-border: #fcd34d;
+  --color-warning-pill-text: #451a03;
+
+  /* Error / alert cards */
+  --color-error-bg: #fef2f2;
+  --color-error-border: #fca5a5;
+  --color-error-text: #991b1b;
+
+  /* Confidence levels */
+  --color-confidence-high-text: #166534;
+  --color-confidence-high-dot: #16a34a;
+  --color-confidence-medium-text: #9e7b2e;
+  --color-confidence-medium-dot: #b8923a;
+  --color-confidence-low-text: #57534e;
+  --color-confidence-low-dot: #a8a29e;
+
+  /* Overlay */
+  --color-overlay: rgba(31, 42, 36, 0.4);
 
   --font-heading: var(--font-cormorant), "Georgia", serif;
   --font-body: var(--font-source-sans), system-ui, -apple-system, sans-serif;
+}
+
+/* ── Dark Design tokens ────────────────────────────────────────────── */
+.dark,
+[data-theme="dark"] {
+  /* Core brand tokens */
+  --color-ivory: #15130f;
+  --color-gold: #c9a24b;
+  --color-gold-hover: #dfb658;
+  --color-ink: #ede6d6;
+  --color-muted: #a89f8c;
+  --color-border: #3a3326;
+  --color-border-subtle: #2b251b;
+  --color-surface: #1e1b16;
+  --color-surface-hover: #28241e;
+  --color-card: #1e1b16;
+  --color-card-border: #3a3326;
+  --color-gold-light: #231f17;
+  --color-gold-border: #524329;
+
+  /* Warning / Sequence gaps / Mismatch cards */
+  --color-warning-bg: #221c13;
+  --color-warning-border: #543f1f;
+  --color-warning-text: #ede6d6;
+  --color-warning-title: #fcd34d;
+  --color-warning-pill-bg: #1e1b16;
+  --color-warning-pill-border: #6b4e23;
+  --color-warning-pill-text: #fde68a;
+
+  /* Error / alert cards */
+  --color-error-bg: #271414;
+  --color-error-border: #5c2626;
+  --color-error-text: #fca5a5;
+
+  /* Confidence levels */
+  --color-confidence-high-text: #86efac;
+  --color-confidence-high-dot: #4ade80;
+  --color-confidence-medium-text: #fcd34d;
+  --color-confidence-medium-dot: #eab308;
+  --color-confidence-low-text: #a89f8c;
+  --color-confidence-low-dot: #78716c;
+
+  /* Overlay */
+  --color-overlay: rgba(0, 0, 0, 0.7);
 }
 
 /* ── Base ──────────────────────────────────────────────────────────── */
@@ -24,6 +101,7 @@
 
 html {
   scroll-behavior: smooth;
+  color-scheme: light dark;
 }
 
 body {
@@ -48,14 +126,19 @@ h4 {
 
 /* ── Tailwind theme tokens ─────────────────────────────────────────── */
 @theme {
-  --color-ivory: #fbf8f1;
-  --color-gold: #b8923a;
-  --color-gold-hover: #9e7b2e;
-  --color-ink: #1f2a24;
-  --color-muted: #6b7280;
-  --color-border: #e8e2d6;
-  --color-surface: #f5f1e8;
-  --color-surface-hover: #ede8dc;
+  --color-ivory: var(--color-ivory);
+  --color-gold: var(--color-gold);
+  --color-gold-hover: var(--color-gold-hover);
+  --color-ink: var(--color-ink);
+  --color-muted: var(--color-muted);
+  --color-border: var(--color-border);
+  --color-border-subtle: var(--color-border-subtle);
+  --color-surface: var(--color-surface);
+  --color-surface-hover: var(--color-surface-hover);
+  --color-card: var(--color-card);
+  --color-card-border: var(--color-card-border);
+  --color-gold-light: var(--color-gold-light);
+  --color-gold-border: var(--color-gold-border);
 
   --font-sans: var(--font-source-sans), system-ui, -apple-system, sans-serif;
   --font-heading: var(--font-cormorant), "Georgia", serif;

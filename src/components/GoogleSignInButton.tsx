@@ -20,7 +20,7 @@ export default function GoogleSignInButton() {
       className="
         group inline-flex items-center gap-3
         border border-[var(--color-border)]
-        bg-white text-[var(--color-ink)]
+        bg-[var(--color-card)] text-[var(--color-ink)]
         px-7 py-3.5
         text-[0.9rem] font-semibold tracking-wide
         transition-all duration-200

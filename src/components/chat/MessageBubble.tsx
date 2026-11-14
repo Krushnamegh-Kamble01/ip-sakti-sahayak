@@ -151,35 +151,35 @@ export default function MessageBubble({
             {confidenceStr && (
               <div
                 data-slot="confidence-label-container"
-                className="flex items-center gap-1.5 text-xs text-[var(--color-muted)] font-medium shrink-0 ml-auto"
+                className="flex items-center gap-1.5 text-xs text-[var(--color-muted)] font-medium shrink-0 ml-auto select-none"
               >
                 {confidenceStr === "high" ? (
                   <>
                     <span
-                      className="h-2 w-2 rounded-full bg-emerald-600 ring-2 ring-emerald-600/20"
+                      className="h-2 w-2 rounded-full bg-[var(--color-confidence-high-dot)] ring-2 ring-[var(--color-confidence-high-dot)]/20"
                       aria-hidden="true"
                     />
-                    <span className="text-emerald-800 font-semibold">
+                    <span className="text-[var(--color-confidence-high-text)] font-semibold">
                       High confidence
                     </span>
                   </>
                 ) : confidenceStr === "medium" ? (
                   <>
                     <span
-                      className="h-2 w-2 rounded-full bg-[var(--color-gold)] ring-2 ring-[var(--color-gold)]/20"
+                      className="h-2 w-2 rounded-full bg-[var(--color-confidence-medium-dot)] ring-2 ring-[var(--color-confidence-medium-dot)]/20"
                       aria-hidden="true"
                     />
-                    <span className="text-[var(--color-gold-hover)] font-semibold">
+                    <span className="text-[var(--color-confidence-medium-text)] font-semibold">
                       Medium confidence
                     </span>
                   </>
                 ) : (
                   <>
                     <span
-                      className="h-2 w-2 rounded-full bg-stone-400 ring-2 ring-stone-400/20"
+                      className="h-2 w-2 rounded-full bg-[var(--color-confidence-low-dot)] ring-2 ring-[var(--color-confidence-low-dot)]/20"
                       aria-hidden="true"
                     />
-                    <span className="text-stone-500 font-medium">
+                    <span className="text-[var(--color-confidence-low-text)] font-medium">
                       Low confidence
                     </span>
                   </>

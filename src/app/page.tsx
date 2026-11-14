@@ -1,4 +1,5 @@
 import GoogleSignInButton from "@/components/GoogleSignInButton";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function LandingPage() {
   return (
@@ -12,7 +13,10 @@ export default function LandingPage() {
           >
             IP Sakti Sahayak
           </span>
-          <GoogleSignInButton />
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <GoogleSignInButton />
+          </div>
         </div>
       </header>
 

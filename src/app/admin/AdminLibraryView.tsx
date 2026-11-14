@@ -13,6 +13,7 @@ import {
   deleteDocumentAction,
   updateDocumentDetailsAction,
 } from "./actions";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface AdminLibraryViewProps {
   initialDocuments: SourceDocument[];
@@ -220,23 +221,26 @@ export default function AdminLibraryView({
             </span>
           </div>
 
-          <Link
-            href="/admin/new"
-            id="admin-add-doc-btn"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer"
-          >
-            <svg
-              className="h-4.5 w-4.5 text-[var(--color-gold)]"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2.5}
-              aria-hidden="true"
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <Link
+              href="/admin/new"
+              id="admin-add-doc-btn"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ink)] hover:bg-[var(--color-gold)] text-[var(--color-ivory)] text-[1rem] font-semibold tracking-wide transition-colors duration-150 shadow-2xs cursor-pointer"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-            </svg>
-            <span>+ Add Document</span>
-          </Link>
+              <svg
+                className="h-4.5 w-4.5 text-[var(--color-gold)]"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.5}
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+              <span>+ Add Document</span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -278,9 +282,9 @@ export default function AdminLibraryView({
         {errorMessage && (
           <div
             role="alert"
-            className="p-4 rounded-xl border border-red-300 bg-red-50 text-[1rem] text-red-900 flex items-center gap-3 shadow-2xs"
+            className="p-4 rounded-xl border border-[var(--color-error-border)] bg-[var(--color-error-bg)] text-[1rem] text-[var(--color-error-text)] flex items-center gap-3 shadow-2xs"
           >
-            <span className="h-2.5 w-2.5 rounded-full bg-red-600 shrink-0" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-error-text)] shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -444,13 +448,13 @@ export default function AdminLibraryView({
                         {/* Status */}
                         <td className="px-4 py-4 whitespace-nowrap">
                           {doc.status === "active" ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-emerald-500/10 text-emerald-800 border border-emerald-500/20">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
                               Active
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-amber-500/10 text-amber-800 border border-amber-500/20">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.8125rem] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
                               Archived
                             </span>
                           )}
@@ -485,7 +489,7 @@ export default function AdminLibraryView({
                               id={`delete-doc-btn-${doc.id}`}
                               disabled={isBusy}
                               onClick={() => setConfirmDeleteDoc(doc)}
-                              className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300 text-[0.9375rem] font-semibold text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 hover:border-red-300 text-[0.9375rem] font-semibold text-red-700 dark:text-red-300 transition-colors cursor-pointer disabled:opacity-50"
                             >
                               Delete
                             </button>
@@ -576,7 +580,7 @@ export default function AdminLibraryView({
                         id={`mobile-delete-btn-${doc.id}`}
                         disabled={isBusy}
                         onClick={() => setConfirmDeleteDoc(doc)}
-                        className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-[0.9375rem] font-semibold text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                        className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 text-[0.9375rem] font-semibold text-red-700 dark:text-red-300 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         Delete
                       </button>
@@ -595,7 +599,7 @@ export default function AdminLibraryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-doc-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2A24]/60 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-overlay)] backdrop-blur-xs overflow-y-auto"
         >
           <div className="w-full max-w-xl rounded-2xl border border-[var(--color-border)] bg-[var(--color-ivory)] p-6 sm:p-8 space-y-6 shadow-2xl my-8">
             <div className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--color-border)]">
@@ -627,9 +631,9 @@ export default function AdminLibraryView({
             {editErrorMessage && (
               <div
                 role="alert"
-                className="p-4 rounded-xl border border-red-300 bg-red-50 text-[1rem] text-red-900 flex items-start gap-3 shadow-2xs"
+                className="p-4 rounded-xl border border-[var(--color-error-border)] bg-[var(--color-error-bg)] text-[1rem] text-[var(--color-error-text)] flex items-start gap-3 shadow-2xs"
               >
-                <span className="h-2.5 w-2.5 rounded-full bg-red-600 mt-2 shrink-0" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-error-text)] mt-2 shrink-0" />
                 <span>{editErrorMessage}</span>
               </div>
             )}
@@ -834,11 +838,11 @@ export default function AdminLibraryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-delete-doc-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2A24]/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-overlay)] backdrop-blur-xs"
         >
           <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-ivory)] p-6 space-y-4.5 shadow-xl">
             <div className="flex items-start gap-3.5">
-              <div className="p-2.5 rounded-full bg-red-100 text-red-700 shrink-0">
+              <div className="p-2.5 rounded-full bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 shrink-0">
                 <svg
                   className="h-5 w-5"
                   fill="none"

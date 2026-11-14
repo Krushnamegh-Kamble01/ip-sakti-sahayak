@@ -23,6 +23,7 @@ import {
   finalizeDocumentAction,
   type DocumentExtractionStats,
 } from "../actions";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface AddDocumentFormProps {
   existingDocuments: SourceDocument[];
@@ -349,9 +350,12 @@ export default function AddDocumentForm({
             <span>Back to Library</span>
           </Link>
 
-          <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold">
-            Add Source Document
-          </span>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
+              Add Source Document
+            </span>
+          </div>
         </div>
       </header>
 
@@ -376,18 +380,18 @@ export default function AddDocumentForm({
         {errorMessage && (
           <div
             role="alert"
-            className="mb-6 p-4 sm:p-5 rounded-2xl border border-red-300 bg-red-50/90 text-red-950 flex items-start gap-3.5 shadow-2xs"
+            className="mb-6 p-4 sm:p-5 rounded-2xl border border-[var(--color-error-border)] bg-[var(--color-error-bg)] text-[var(--color-error-text)] flex items-start gap-3.5 shadow-2xs"
           >
-            <span className="h-2.5 w-2.5 rounded-full bg-red-600 mt-2 shrink-0" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-error-text)] mt-2 shrink-0" aria-hidden="true" />
             <div className="flex-1 min-w-0">
-              <strong className="font-semibold block text-[1rem] text-red-950">
+              <strong className="font-semibold block text-[1rem] text-[var(--color-error-text)]">
                 {errorMessage.includes("quota") ? "Quota Limit Reached" : "Notice / Error"}
               </strong>
-              <p className="mt-1 text-[1rem] leading-relaxed text-red-900 break-words">
+              <p className="mt-1 text-[1rem] leading-relaxed break-words">
                 {errorMessage}
               </p>
               {errorMessage.includes("quota") && (
-                <p className="mt-2 text-[0.875rem] text-red-800/80 leading-normal">
+                <p className="mt-2 text-[0.875rem] opacity-80 leading-normal">
                   Any incomplete document data was automatically rolled back so no half-uploaded file is left behind.
                 </p>
               )}
@@ -531,11 +535,11 @@ export default function AddDocumentForm({
               previewData.qualityWarnings.missingTocSections.length > 0 && (
                 <div
                   role="alert"
-                  className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                  className="p-4 sm:p-5 rounded-2xl bg-[var(--color-warning-bg)] border-2 border-[var(--color-warning-border)] text-[var(--color-warning-text)] space-y-2.5 shadow-2xs"
                 >
-                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-[var(--color-warning-title)] uppercase tracking-wider">
                     <svg
-                      className="w-5 h-5 text-amber-700 shrink-0"
+                      className="w-5 h-5 text-[var(--color-warning-title)] shrink-0"
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -554,18 +558,18 @@ export default function AddDocumentForm({
                       provisions in Arrangement of Sections have no detected chunk)
                     </span>
                   </div>
-                  <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                  <p className="text-[0.9375rem] leading-relaxed">
                     The following sections are listed in the official Table of Contents but no chunk was created for them. Check if they were omitted/repealed or if their headings are formatted atypically:
                   </p>
                   <div className="pt-1 flex flex-wrap gap-2">
                     {previewData.qualityWarnings.missingTocSections.map((sec, i) => (
                       <div
                         key={i}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
                       >
                         <strong>Section {sec.rawNum}</strong>
                         {sec.isOmitted && (
-                          <span className="ml-1 text-amber-800 italic">
+                          <span className="ml-1 text-[var(--color-warning-title)] italic">
                             (omitted in the Act)
                           </span>
                         )}
@@ -581,11 +585,11 @@ export default function AddDocumentForm({
               previewData.qualityWarnings.shortChunks.length > 0 && (
                 <div
                   role="alert"
-                  className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                  className="p-4 sm:p-5 rounded-2xl bg-[var(--color-warning-bg)] border-2 border-[var(--color-warning-border)] text-[var(--color-warning-text)] space-y-2.5 shadow-2xs"
                 >
-                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-[var(--color-warning-title)] uppercase tracking-wider">
                     <svg
-                      className="w-5 h-5 text-amber-700 shrink-0"
+                      className="w-5 h-5 text-[var(--color-warning-title)] shrink-0"
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -603,17 +607,17 @@ export default function AddDocumentForm({
                       chunks &lt; 100 characters)
                     </span>
                   </div>
-                  <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                  <p className="text-[0.9375rem] leading-relaxed">
                     The following chunks have fewer than 100 characters and are not marked as omitted or repealed. Check whether their provision content was prematurely truncated or if they are stray footnote lines:
                   </p>
                   <div className="pt-1 flex flex-wrap gap-2">
                     {previewData.qualityWarnings.shortChunks.map((sc, i) => (
                       <div
                         key={i}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
                       >
                         <strong>{sc.section_ref}</strong> ({sc.charCount} chars):{" "}
-                        <span className="font-mono text-[0.8125rem] text-amber-900/80">
+                        <span className="font-mono text-[0.8125rem] opacity-80">
                           &quot;{sc.preview}&quot;
                         </span>
                       </div>
@@ -627,11 +631,11 @@ export default function AddDocumentForm({
               previewData.qualityWarnings.headingMismatches.length > 0 && (
                 <div
                   role="alert"
-                  className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                  className="p-4 sm:p-5 rounded-2xl bg-[var(--color-warning-bg)] border-2 border-[var(--color-warning-border)] text-[var(--color-warning-text)] space-y-2.5 shadow-2xs"
                 >
-                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-[var(--color-warning-title)] uppercase tracking-wider">
                     <svg
-                      className="w-5 h-5 text-amber-700 shrink-0"
+                      className="w-5 h-5 text-[var(--color-warning-title)] shrink-0"
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -650,21 +654,21 @@ export default function AddDocumentForm({
                       provisions have differing titles)
                     </span>
                   </div>
-                  <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                  <p className="text-[0.9375rem] leading-relaxed">
                     The detected section heading differs from the Arrangement of Sections ground truth:
                   </p>
                   <div className="pt-1 flex flex-wrap gap-2">
                     {previewData.qualityWarnings.headingMismatches.map((hm, i) => (
                       <div
                         key={i}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
                       >
                         <strong>{hm.section_ref}</strong>: detected &quot;
-                        <span className="font-semibold text-amber-900">
+                        <span className="font-semibold text-[var(--color-warning-title)]">
                           {hm.detectedHeading}
                         </span>
                         &quot; vs TOC &quot;
-                        <span className="font-semibold text-amber-900">
+                        <span className="font-semibold text-[var(--color-warning-title)]">
                           {hm.tocHeading}
                         </span>
                         &quot;
@@ -678,11 +682,11 @@ export default function AddDocumentForm({
             {sectionGaps.length > 0 && (
               <div
                 role="alert"
-                className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                className="p-4 sm:p-5 rounded-2xl bg-[var(--color-warning-bg)] border-2 border-[var(--color-warning-border)] text-[var(--color-warning-text)] space-y-2.5 shadow-2xs"
               >
-                <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-[var(--color-warning-title)] uppercase tracking-wider">
                   <svg
-                    className="w-5 h-5 text-amber-700 shrink-0"
+                    className="w-5 h-5 text-[var(--color-warning-title)] shrink-0"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -700,18 +704,18 @@ export default function AddDocumentForm({
                     {sectionGaps.length === 1 ? "gap" : "gaps"} detected)
                   </span>
                 </div>
-                <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                <p className="text-[0.9375rem] leading-relaxed">
                   The parser detected gaps between consecutive section numbers. Please check if any provisions were skipped, or verify if these were repealed or omitted in the official Gazette:
                 </p>
                 <div className="pt-1 flex flex-wrap gap-2">
                   {sectionGaps.map((gap, i) => (
                     <div
                       key={i}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                      className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
                     >
                       Jump from <strong>{gap.fromRef}</strong> to{" "}
                       <strong>{gap.toRef}</strong> &mdash; missing{" "}
-                      <span className="text-amber-800 font-semibold underline decoration-amber-500/60">
+                      <span className="text-[var(--color-warning-title)] font-semibold underline decoration-[var(--color-gold)]/60">
                         {gap.missingLabel}
                       </span>
                     </div>
@@ -809,7 +813,7 @@ export default function AddDocumentForm({
                           key={`all-${idx}`}
                           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 sm:px-3 sm:py-2 rounded-lg border text-[0.875rem] shadow-2xs transition-colors ${
                             isUnusuallyLarge
-                              ? "border-amber-400 bg-amber-50/90 text-amber-950 ring-1 ring-amber-400"
+                              ? "border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] ring-1 ring-[var(--color-warning-border)]"
                               : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)]"
                           }`}
                         >
@@ -820,7 +824,7 @@ export default function AddDocumentForm({
                             <span
                               className={`text-[0.75rem] font-mono px-2 py-0.5 rounded border tabular-nums shrink-0 ${
                                 isUnusuallyLarge
-                                  ? "bg-amber-200/80 border-amber-400 font-bold text-amber-950"
+                                  ? "bg-[var(--color-warning-pill-bg)] border-[var(--color-warning-pill-border)] font-bold text-[var(--color-warning-pill-text)]"
                                   : "bg-[var(--color-ivory)] border-[var(--color-border)] text-[var(--color-muted)]"
                               }`}
                             >
@@ -929,8 +933,8 @@ export default function AddDocumentForm({
                                   key={idx}
                                   className={
                                     item.status === "accepted"
-                                      ? "hover:bg-emerald-50/50"
-                                      : "hover:bg-amber-50/50"
+                                      ? "hover:bg-emerald-500/10"
+                                      : "hover:bg-amber-500/10"
                                   }
                                 >
                                   <td className="px-3 py-2 font-mono text-xs text-[var(--color-muted)] whitespace-nowrap">
@@ -946,8 +950,8 @@ export default function AddDocumentForm({
                                     <span
                                       className={`inline-block px-2 py-0.5 rounded text-xs font-bold ${
                                         item.status === "accepted"
-                                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                          : "bg-amber-100 text-amber-800 border border-amber-300"
+                                          ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/80"
+                                          : "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/80"
                                       }`}
                                     >
                                       {item.status.toUpperCase()}

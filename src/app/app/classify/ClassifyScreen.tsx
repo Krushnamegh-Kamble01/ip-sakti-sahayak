@@ -21,6 +21,7 @@ import {
 } from "@/lib/ai/answer";
 import type { CitationItem } from "@/types/chat";
 import CitationDrawer from "@/components/chat/CitationDrawer";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface ClassifyScreenProps {
   user: {
@@ -158,11 +159,14 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
             <span>Workspace</span>
           </Link>
 
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[var(--color-gold)]" />
-            <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold">
-              Classify My Product
-            </span>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-gold)]" />
+              <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
+                Classify My Product
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -302,26 +306,36 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
 
                     {/* Confidence Badge if available and not in error */}
                     {!isDailyLimit && !isBusyLimit && classificationResult.confidence && (
-                      <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink)]">
+                      <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink)] select-none">
                         <span
                           className={`h-2 w-2 rounded-full ${
                             classificationResult.confidence === "high"
-                              ? "bg-emerald-600"
+                              ? "bg-[var(--color-confidence-high-dot)]"
                               : classificationResult.confidence === "medium"
-                              ? "bg-amber-600"
-                              : "bg-gray-400"
+                              ? "bg-[var(--color-confidence-medium-dot)]"
+                              : "bg-[var(--color-confidence-low-dot)]"
                           }`}
                         />
-                        <span>{classificationResult.confidence} Confidence</span>
+                        <span
+                          className={
+                            classificationResult.confidence === "high"
+                              ? "text-[var(--color-confidence-high-text)] font-semibold"
+                              : classificationResult.confidence === "medium"
+                              ? "text-[var(--color-confidence-medium-text)] font-semibold"
+                              : "text-[var(--color-confidence-low-text)] font-medium"
+                          }
+                        >
+                          {classificationResult.confidence} Confidence
+                        </span>
                       </span>
                     )}
                   </div>
 
                   {/* Specific Daily Quota notice */}
                   {isDailyLimit ? (
-                    <div className="p-5 sm:p-6 rounded-2xl bg-[var(--color-surface)] border border-amber-600/40 text-[var(--color-ink)] space-y-2">
-                      <div className="flex items-center gap-2.5 text-amber-800 font-semibold text-[0.9375rem] uppercase tracking-wider">
-                        <svg className="w-5 h-5 shrink-0 text-amber-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <div className="p-5 sm:p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-warning-border)] text-[var(--color-ink)] space-y-2">
+                      <div className="flex items-center gap-2.5 text-[var(--color-warning-title)] font-semibold text-[0.9375rem] uppercase tracking-wider">
+                        <svg className="w-5 h-5 shrink-0 text-[var(--color-warning-title)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
                         </svg>
                         <span>Daily Limit Reached</span>

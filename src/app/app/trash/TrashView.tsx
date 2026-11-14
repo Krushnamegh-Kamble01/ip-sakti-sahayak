@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { Chat } from "@/types/chat";
 import { formatJurisdiction } from "@/types/chat";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface TrashedChatWithDays extends Chat {
   daysLeft: number;
@@ -132,9 +133,12 @@ export default function TrashView({
             <span>Back to Chat</span>
           </Link>
 
-          <span className="text-[0.75rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold">
-            Trash &amp; Archive
-          </span>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <span className="text-[0.75rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
+              Trash &amp; Archive
+            </span>
+          </div>
         </div>
       </header>
 
@@ -172,9 +176,9 @@ export default function TrashView({
         {errorMessage && (
           <div
             role="alert"
-            className="mb-6 p-4 rounded-xl border border-red-300 bg-red-50 text-[0.9375rem] text-red-800 flex items-center gap-2.5"
+            className="mb-6 p-4 rounded-xl border border-[var(--color-error-border)] bg-[var(--color-error-bg)] text-[0.9375rem] text-[var(--color-error-text)] flex items-center gap-2.5 shadow-2xs"
           >
-            <span className="h-2.5 w-2.5 rounded-full bg-red-600 shrink-0" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-error-text)] shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -290,11 +294,11 @@ export default function TrashView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2A24]/50"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-overlay)] backdrop-blur-2xs"
         >
           <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-ivory)] p-6 space-y-4.5 shadow-xl">
             <div className="flex items-start gap-3">
-              <div className="p-2 rounded-full bg-red-100 text-red-700 shrink-0">
+              <div className="p-2 rounded-full bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 shrink-0">
                 <svg
                   className="h-5 w-5"
                   fill="none"

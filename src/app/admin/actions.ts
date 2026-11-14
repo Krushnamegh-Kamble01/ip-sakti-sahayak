@@ -1,7 +1,13 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { splitIntoChunks } from "@/lib/chunker";
+import {
+  splitIntoChunks,
+  splitIntoChunksWithDebug,
+  computeDocumentQualityWarnings,
+  type ProvisionDebugItem,
+  type DocumentQualityWarnings,
+} from "@/lib/chunker";
 import {
   DOCUMENT_TYPES,
   type DocumentType,
@@ -10,6 +16,13 @@ import {
   type EmbedBatchResult,
   type SourceDocument,
 } from "@/types/admin";
+
+export interface DocumentExtractionStats {
+  totalPages: number;
+  pagesWithText: number;
+  totalWords: number;
+  totalCharacters: number;
+}
 
 
 /**
@@ -44,9 +57,13 @@ export async function parseDocumentTextAction(formData: FormData) {
   const docType = (formData.get("doc_type") as string) || undefined;
 
   let extractedText = "";
+  let totalPages = 1;
+  let pagesWithText = 1;
 
   if (mode === "paste") {
     extractedText = (formData.get("text") as string) || "";
+    totalPages = 1;
+    pagesWithText = extractedText.trim() ? 1 : 0;
   } else if (mode === "pdf") {
     const file = formData.get("file") as File | null;
     if (!file) {
@@ -67,9 +84,17 @@ export async function parseDocumentTextAction(formData: FormData) {
 
       // Dynamically import unpdf for serverless text extraction
       const { extractText } = await import("unpdf");
-      const { text: pages } = await extractText(uint8Array, { mergePages: false });
+      const { text: pages, totalPages: rawTotalPages } = await extractText(
+        uint8Array,
+        { mergePages: false }
+      );
       const pagesArray = Array.isArray(pages) ? pages : [pages];
-      extractedText = pagesArray.map((p) => p.trim()).filter(Boolean).join("\n\n");
+      totalPages = rawTotalPages || pagesArray.length;
+      pagesWithText = pagesArray.filter((p) => p && p.trim().length > 0).length;
+      extractedText = pagesArray
+        .map((p) => (p || "").trim())
+        .filter(Boolean)
+        .join("\n\n");
     } catch (pdfErr: unknown) {
       const err = pdfErr as { name?: string; message?: string } | null;
       const isPassword =
@@ -103,16 +128,30 @@ export async function parseDocumentTextAction(formData: FormData) {
     return { error: "No usable text content provided." };
   }
 
-  const chunks = splitIntoChunks(trimmed, docType);
+  const totalWords = trimmed.split(/\s+/).filter(Boolean).length;
+  const totalCharacters = trimmed.length;
+
+  const { chunks, debugItems } = splitIntoChunksWithDebug(trimmed, docType);
   if (chunks.length === 0) {
     return { error: "Could not create valid chunks from this content." };
   }
+
+  const qualityWarnings = computeDocumentQualityWarnings(chunks, trimmed, docType);
 
   return {
     success: true,
     chunks,
     totalChunks: chunks.length,
-    characterCount: trimmed.length,
+    characterCount: totalCharacters,
+    rawText: trimmed,
+    extractionStats: {
+      totalPages,
+      pagesWithText,
+      totalWords,
+      totalCharacters,
+    },
+    debugItems,
+    qualityWarnings,
   };
 }
 

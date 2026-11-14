@@ -8,6 +8,46 @@ import type { CitationItem, ConfidenceLevel, Jurisdiction, Message } from "@/typ
 export const MIN_SIMILARITY_THRESHOLD = 0.55;
 
 /**
+ * Standard user-facing messages for quota exhaustion and temporary rate limits.
+ */
+export const MSG_DAILY_QUOTA_EXHAUSTED =
+  "Sahayak has reached its daily usage limit. Please try again later today.";
+export const MSG_RATE_LIMITED_OR_BUSY =
+  "Sahayak is currently busy, please try again in a minute.";
+
+/**
+ * Type of Gemini API failure for status logging and message presentation.
+ */
+export type GeminiFailureCase =
+  | "daily_quota_exhausted"
+  | "rate_limited_or_busy"
+  | "other";
+
+/**
+ * Inspects Gemini response status and body to detect whether daily / per-day quota is exhausted.
+ */
+function isDailyQuotaExhausted(status: number, responseBodyText?: string): boolean {
+  if (status !== 429 || !responseBodyText) return false;
+  const lower = responseBodyText.toLowerCase();
+
+  const hasDailyKeyword =
+    lower.includes("daily") ||
+    lower.includes("per day") ||
+    lower.includes("per-day") ||
+    lower.includes("per_day") ||
+    lower.includes("requests per day") ||
+    lower.includes("queries per day") ||
+    lower.includes("tokens per day");
+
+  const hasQuotaIndicator =
+    lower.includes("quota") ||
+    lower.includes("resource_exhausted") ||
+    lower.includes("limit");
+
+  return hasDailyKeyword && hasQuotaIndicator;
+}
+
+/**
  * Fast, stable Gemini Flash model for rapid structured responses.
  * gemini-3-flash-preview responds in ~1.5-2.5s (fallback: gemini-3.1-flash-lite-preview in ~1s).
  */
@@ -58,14 +98,23 @@ interface JoinedChunk {
  * Performs fetch to Gemini with automatic retry on 429 / 503 status codes.
  * Capped at total retry waiting of 20 seconds.
  * Strictly avoids logging question text, passage text, or credentials.
+ * Logs HTTP status code and specific failure case in server terminal only.
  */
 async function callGeminiApiWithRetry(
   url: string,
   bodyPayload: unknown,
   timeoutMs = 12000
-): Promise<{ ok: boolean; status: number; data?: any; errorText?: string }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  data?: any;
+  errorType?: GeminiFailureCase;
+  errorText?: string;
+  userMessage?: string;
+}> {
   let attempt = 0;
   let totalWaitSpent = 0;
+  let lastStatus = 0;
 
   while (attempt <= 2) {
     try {
@@ -81,6 +130,7 @@ async function callGeminiApiWithRetry(
       });
 
       clearTimeout(timer);
+      lastStatus = response.status;
 
       if (response.ok) {
         const data = await response.json();
@@ -91,7 +141,27 @@ async function callGeminiApiWithRetry(
         };
       }
 
-      // Check for rate limit or server unavailable
+      // Safely read response body without logging question, passage text or keys
+      let errorBody = "";
+      try {
+        errorBody = await response.text();
+      } catch {
+        errorBody = "";
+      }
+
+      // Case 1: 429 and daily quota / per-day limit is exhausted
+      if (response.status === 429 && isDailyQuotaExhausted(response.status, errorBody)) {
+        console.warn(`[Gemini API] Status: ${response.status} - Daily quota exhausted`);
+        return {
+          ok: false,
+          status: response.status,
+          errorType: "daily_quota_exhausted",
+          errorText: MSG_DAILY_QUOTA_EXHAUSTED,
+          userMessage: MSG_DAILY_QUOTA_EXHAUSTED,
+        };
+      }
+
+      // Case 2: Short-term rate limit (429 without daily limit) or 503
       if (response.status === 429 || response.status === 503) {
         attempt++;
         const backoff = attempt * 1000;
@@ -100,11 +170,21 @@ async function callGeminiApiWithRetry(
           await delay(backoff);
           continue;
         }
+
+        console.warn(`[Gemini API] Status: ${response.status} - Short-term rate limit / busy`);
+        return {
+          ok: false,
+          status: response.status,
+          errorType: "rate_limited_or_busy",
+          errorText: MSG_RATE_LIMITED_OR_BUSY,
+          userMessage: MSG_RATE_LIMITED_OR_BUSY,
+        };
       }
 
       return {
         ok: false,
         status: response.status,
+        errorType: "other",
         errorText: `Gemini API returned status ${response.status}`,
       };
     } catch {
@@ -118,14 +198,27 @@ async function callGeminiApiWithRetry(
       return {
         ok: false,
         status: 0,
+        errorType: "other",
         errorText: "Network connectivity or request timeout",
       };
     }
   }
 
+  if (lastStatus === 429 || lastStatus === 503) {
+    console.warn(`[Gemini API] Status: ${lastStatus} - Short-term rate limit / busy`);
+    return {
+      ok: false,
+      status: lastStatus,
+      errorType: "rate_limited_or_busy",
+      errorText: MSG_RATE_LIMITED_OR_BUSY,
+      userMessage: MSG_RATE_LIMITED_OR_BUSY,
+    };
+  }
+
   return {
     ok: false,
-    status: 429,
+    status: lastStatus,
+    errorType: "other",
     errorText: "Retry budget exceeded",
   };
 }
@@ -195,7 +288,12 @@ Output ONLY the standalone search query without quotes or explanation.`;
 async function getQueryEmbedding(
   query: string,
   apiKey: string
-): Promise<{ ok: boolean; embedding?: number[]; busy?: boolean }> {
+): Promise<{
+  ok: boolean;
+  embedding?: number[];
+  errorType?: GeminiFailureCase;
+  errorMessage?: string;
+}> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
   const res = await callGeminiApiWithRetry(url, {
     model: "models/gemini-embedding-001",
@@ -210,11 +308,27 @@ async function getQueryEmbedding(
     return { ok: true, embedding: res.data.embedding.values };
   }
 
-  if (res.status === 429 || res.status === 503) {
-    return { ok: false, busy: true };
+  if (res.errorType === "daily_quota_exhausted") {
+    return {
+      ok: false,
+      errorType: "daily_quota_exhausted",
+      errorMessage: MSG_DAILY_QUOTA_EXHAUSTED,
+    };
   }
 
-  return { ok: false };
+  if (res.errorType === "rate_limited_or_busy" || res.status === 429 || res.status === 503) {
+    return {
+      ok: false,
+      errorType: "rate_limited_or_busy",
+      errorMessage: MSG_RATE_LIMITED_OR_BUSY,
+    };
+  }
+
+  return {
+    ok: false,
+    errorType: "other",
+    errorMessage: "Unable to search statutory sources at this time. Please try again shortly.",
+  };
 }
 
 /**
@@ -415,32 +529,15 @@ export async function answerQuestion({
 
   const embeddingResult = await getQueryEmbedding(searchTargetQuery, apiKey);
 
-  if (embeddingResult.busy) {
-    const busyMsg = "Sahayak is currently busy, please try again in a minute.";
-    const { data: assistantMsg } = await supabase
-      .from("messages")
-      .insert({
-        chat_id: chatId,
-        user_id: user.id,
-        role: "assistant",
-        content: busyMsg,
-        jurisdiction: chosenJurisdiction,
-        confidence: "low",
-        citations: [],
-        created_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-
-    return {
-      success: true,
-      userMessage: userMsg as Message,
-      assistantMessage: assistantMsg as Message,
-    };
-  }
-
   if (!embeddingResult.ok || !embeddingResult.embedding) {
-    const errorMsg = "Unable to search statutory sources at this time. Please try again shortly.";
+    const errorMsg =
+      embeddingResult.errorMessage ||
+      (embeddingResult.errorType === "daily_quota_exhausted"
+        ? MSG_DAILY_QUOTA_EXHAUSTED
+        : embeddingResult.errorType === "rate_limited_or_busy"
+        ? MSG_RATE_LIMITED_OR_BUSY
+        : "Unable to search statutory sources at this time. Please try again shortly.");
+
     const { data: assistantMsg } = await supabase
       .from("messages")
       .insert({
@@ -458,6 +555,7 @@ export async function answerQuestion({
 
     return {
       success: true,
+      error: errorMsg,
       userMessage: userMsg as Message,
       assistantMessage: assistantMsg as Message,
     };
@@ -636,8 +734,13 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
     },
   }, 12000);
 
-  // If primary model failed with 404 or unsupported, fallback to secondary
-  if (!genResult.ok && (genResult.status === 404 || genResult.status === 0)) {
+  // If primary model failed with 404 or unsupported (and not rate limited or daily quota), fallback to secondary
+  if (
+    !genResult.ok &&
+    genResult.errorType !== "daily_quota_exhausted" &&
+    genResult.errorType !== "rate_limited_or_busy" &&
+    (genResult.status === 404 || genResult.status === 0)
+  ) {
     flashModelToUse = GEMINI_FLASH_FALLBACK_MODEL;
     genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${flashModelToUse}:generateContent?key=${apiKey}`;
     genResult = await callGeminiApiWithRetry(genUrl, {
@@ -651,10 +754,16 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
   }
 
   if (!genResult.ok) {
-    const isBusy = genResult.status === 429 || genResult.status === 503;
-    const fallbackText = isBusy
-      ? "Sahayak is currently busy, please try again in a minute."
-      : "Unable to generate an answer at this moment. Please try asking again shortly.";
+    let fallbackText = "Unable to generate an answer at this moment. Please try asking again shortly.";
+    if (genResult.errorType === "daily_quota_exhausted") {
+      fallbackText = MSG_DAILY_QUOTA_EXHAUSTED;
+    } else if (
+      genResult.errorType === "rate_limited_or_busy" ||
+      genResult.status === 429 ||
+      genResult.status === 503
+    ) {
+      fallbackText = MSG_RATE_LIMITED_OR_BUSY;
+    }
 
     const { data: assistantMsg } = await supabase
       .from("messages")
@@ -673,6 +782,7 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
 
     return {
       success: true,
+      error: fallbackText,
       userMessage: userMsg as Message,
       assistantMessage: assistantMsg as Message,
     };

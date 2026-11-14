@@ -11,7 +11,7 @@ export const metadata = {
 };
 
 interface AppPageProps {
-  searchParams: Promise<{ c?: string }>;
+  searchParams: Promise<{ c?: string; prompt?: string; q?: string }>;
 }
 
 export default async function AppPage({ searchParams }: AppPageProps) {
@@ -28,6 +28,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
 
   const resolvedSearchParams = await searchParams;
   const initialChatId = resolvedSearchParams.c ?? null;
+  const initialPrompt = resolvedSearchParams.prompt ?? resolvedSearchParams.q ?? null;
 
   // Preload user's active chats (excluding deleted_at)
   const { data: chatsData } = await supabase
@@ -77,6 +78,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
         user={userData}
         initialChats={initialChats}
         initialChatId={initialChatId}
+        initialPrompt={initialPrompt}
       />
     </Suspense>
   );

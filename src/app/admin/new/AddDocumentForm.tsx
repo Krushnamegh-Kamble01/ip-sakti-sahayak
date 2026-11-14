@@ -11,11 +11,17 @@ import {
   type ChunkDraft,
 } from "@/types/admin";
 import {
+  detectSectionSequenceGaps,
+  type ProvisionDebugItem,
+  type DocumentQualityWarnings,
+} from "@/lib/chunker";
+import {
   parseDocumentTextAction,
   createDraftDocumentAction,
   embedAndInsertBatchAction,
   cleanupFailedDocumentAction,
   finalizeDocumentAction,
+  type DocumentExtractionStats,
 } from "../actions";
 
 interface AddDocumentFormProps {
@@ -26,6 +32,10 @@ interface PreviewState {
   chunks: ChunkDraft[];
   totalChunks: number;
   characterCount: number;
+  rawText?: string;
+  extractionStats?: DocumentExtractionStats;
+  debugItems?: ProvisionDebugItem[];
+  qualityWarnings?: DocumentQualityWarnings;
 }
 
 export default function AddDocumentForm({
@@ -52,6 +62,8 @@ export default function AddDocumentForm({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [previewData, setPreviewData] = useState<PreviewState | null>(null);
   const [showAllSectionRefs, setShowAllSectionRefs] = useState(false);
+  const [debugFilter, setDebugFilter] = useState<"all" | "accepted" | "rejected">("all");
+  const [isDebugOpen, setIsDebugOpen] = useState(false);
 
   // Embedding / Saving progress state
   const [isProcessing, setIsProcessing] = useState(false);
@@ -127,6 +139,10 @@ export default function AddDocumentForm({
         chunks: parseResult.chunks,
         totalChunks: parseResult.totalChunks || parseResult.chunks.length,
         characterCount: parseResult.characterCount || 0,
+        rawText: parseResult.rawText,
+        extractionStats: parseResult.extractionStats,
+        debugItems: parseResult.debugItems,
+        qualityWarnings: parseResult.qualityWarnings,
       });
       setShowAllSectionRefs(false);
     } catch (err: unknown) {
@@ -302,6 +318,10 @@ export default function AddDocumentForm({
 
   // Preview helper values
   const previewChunks = previewData?.chunks || [];
+  const sectionGaps = detectSectionSequenceGaps(
+    previewChunks,
+    previewData?.rawText || pastedText || undefined
+  );
   const firstFew = previewChunks.slice(0, 4);
   const lastFew = previewChunks.length > 4 ? previewChunks.slice(-4) : [];
   const hiddenCount = Math.max(0, previewChunks.length - firstFew.length - lastFew.length);
@@ -448,6 +468,258 @@ export default function AddDocumentForm({
               </div>
             </div>
 
+            {/* Extraction Diagnostics Card (UI-only diagnostics) */}
+            {previewData.extractionStats && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xs space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--color-border)]">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" aria-hidden="true" />
+                    <h3 className="font-semibold text-[1rem] text-[var(--color-ink)] uppercase tracking-wider">
+                      Extraction Diagnostics
+                    </h3>
+                  </div>
+                  <span className="text-[0.8125rem] font-medium text-[var(--color-muted)]">
+                    Logged to preview UI only (never to server terminal)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                      Total PDF Pages
+                    </span>
+                    <span className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tabular-nums">
+                      {previewData.extractionStats.totalPages}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                      Pages with Text
+                    </span>
+                    <span className="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">
+                      {previewData.extractionStats.pagesWithText}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                      Extracted Words
+                    </span>
+                    <span className="text-xl sm:text-2xl font-bold text-[var(--color-gold)] tabular-nums">
+                      {previewData.extractionStats.totalWords.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                      Total Characters
+                    </span>
+                    <span className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tabular-nums">
+                      {previewData.extractionStats.totalCharacters.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[0.875rem] text-[var(--color-muted)] leading-relaxed">
+                  {previewData.extractionStats.pagesWithText === previewData.extractionStats.totalPages
+                    ? "✓ Every page of the PDF produced readable text. Full Act text was extracted without character limit, page limit, or body-size cut-off."
+                    : `⚠️ ${previewData.extractionStats.totalPages - previewData.extractionStats.pagesWithText} page(s) did not produce text (e.g. blank pages or unparsed images).`}
+                </p>
+              </div>
+            )}
+
+            {/* Missing Table of Contents Sections Alert */}
+            {previewData.qualityWarnings?.missingTocSections &&
+              previewData.qualityWarnings.missingTocSections.length > 0 && (
+                <div
+                  role="alert"
+                  className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                    <svg
+                      className="w-5 h-5 text-amber-700 shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+                      />
+                    </svg>
+                    <span>
+                      Missing Sections Warning (
+                      {previewData.qualityWarnings.missingTocSections.length}{" "}
+                      provisions in Arrangement of Sections have no detected chunk)
+                    </span>
+                  </div>
+                  <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                    The following sections are listed in the official Table of Contents but no chunk was created for them. Check if they were omitted/repealed or if their headings are formatted atypically:
+                  </p>
+                  <div className="pt-1 flex flex-wrap gap-2">
+                    {previewData.qualityWarnings.missingTocSections.map((sec, i) => (
+                      <div
+                        key={i}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                      >
+                        <strong>Section {sec.rawNum}</strong>
+                        {sec.isOmitted && (
+                          <span className="ml-1 text-amber-800 italic">
+                            (omitted in the Act)
+                          </span>
+                        )}
+                        : <span className="text-[var(--color-muted)]">{sec.heading}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {/* Short Chunks Alert (< 100 characters and not marked omitted/repealed) */}
+            {previewData.qualityWarnings?.shortChunks &&
+              previewData.qualityWarnings.shortChunks.length > 0 && (
+                <div
+                  role="alert"
+                  className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                    <svg
+                      className="w-5 h-5 text-amber-700 shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+                      />
+                    </svg>
+                    <span>
+                      Short Chunks Alert ({previewData.qualityWarnings.shortChunks.length}{" "}
+                      chunks &lt; 100 characters)
+                    </span>
+                  </div>
+                  <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                    The following chunks have fewer than 100 characters and are not marked as omitted or repealed. Check whether their provision content was prematurely truncated or if they are stray footnote lines:
+                  </p>
+                  <div className="pt-1 flex flex-wrap gap-2">
+                    {previewData.qualityWarnings.shortChunks.map((sc, i) => (
+                      <div
+                        key={i}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                      >
+                        <strong>{sc.section_ref}</strong> ({sc.charCount} chars):{" "}
+                        <span className="font-mono text-[0.8125rem] text-amber-900/80">
+                          &quot;{sc.preview}&quot;
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {/* Heading Mismatch Alert */}
+            {previewData.qualityWarnings?.headingMismatches &&
+              previewData.qualityWarnings.headingMismatches.length > 0 && (
+                <div
+                  role="alert"
+                  className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                    <svg
+                      className="w-5 h-5 text-amber-700 shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+                      />
+                    </svg>
+                    <span>
+                      Heading Mismatch Warning (
+                      {previewData.qualityWarnings.headingMismatches.length}{" "}
+                      provisions have differing titles)
+                    </span>
+                  </div>
+                  <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                    The detected section heading differs from the Arrangement of Sections ground truth:
+                  </p>
+                  <div className="pt-1 flex flex-wrap gap-2">
+                    {previewData.qualityWarnings.headingMismatches.map((hm, i) => (
+                      <div
+                        key={i}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                      >
+                        <strong>{hm.section_ref}</strong>: detected &quot;
+                        <span className="font-semibold text-amber-900">
+                          {hm.detectedHeading}
+                        </span>
+                        &quot; vs TOC &quot;
+                        <span className="font-semibold text-amber-900">
+                          {hm.tocHeading}
+                        </span>
+                        &quot;
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {/* Sequence Gap Warning Check */}
+            {sectionGaps.length > 0 && (
+              <div
+                role="alert"
+                className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-400 text-amber-950 space-y-2.5 shadow-2xs"
+              >
+                <div className="flex items-center gap-2 font-semibold text-[0.9375rem] text-amber-900 uppercase tracking-wider">
+                  <svg
+                    className="w-5 h-5 text-amber-700 shrink-0"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+                    />
+                  </svg>
+                  <span>
+                    Sequence Gap Warning ({sectionGaps.length}{" "}
+                    {sectionGaps.length === 1 ? "gap" : "gaps"} detected)
+                  </span>
+                </div>
+                <p className="text-[0.9375rem] text-amber-900 leading-relaxed">
+                  The parser detected gaps between consecutive section numbers. Please check if any provisions were skipped, or verify if these were repealed or omitted in the official Gazette:
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2">
+                  {sectionGaps.map((gap, i) => (
+                    <div
+                      key={i}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-amber-300 text-[0.875rem] font-medium text-amber-950 shadow-2xs"
+                    >
+                      Jump from <strong>{gap.fromRef}</strong> to{" "}
+                      <strong>{gap.toRef}</strong> &mdash; missing{" "}
+                      <span className="text-amber-800 font-semibold underline decoration-amber-500/60">
+                        {gap.missingLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Section Ref labels preview */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -473,14 +745,20 @@ export default function AddDocumentForm({
                       First Sections:
                     </span>
                     <div className="flex flex-wrap gap-2">
-                      {firstFew.map((chunk, idx) => (
-                        <span
-                          key={`first-${idx}`}
-                          className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
-                        >
-                          {chunk.section_ref}
-                        </span>
-                      ))}
+                      {firstFew.map((chunk, idx) => {
+                        const wordCount = chunk.content.split(/\s+/).filter(Boolean).length;
+                        return (
+                          <span
+                            key={`first-${idx}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
+                          >
+                            <span className="font-semibold">{chunk.section_ref}</span>
+                            <span className="text-[0.75rem] font-mono px-1.5 py-0.5 rounded bg-[var(--color-ivory)] border border-[var(--color-border)] text-[var(--color-muted)] tabular-nums">
+                              {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
+                            </span>
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -500,33 +778,194 @@ export default function AddDocumentForm({
                         Last Sections:
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        {lastFew.map((chunk, idx) => (
-                          <span
-                            key={`last-${idx}`}
-                            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
-                          >
-                            {chunk.section_ref}
-                          </span>
-                        ))}
+                        {lastFew.map((chunk, idx) => {
+                          const wordCount = chunk.content.split(/\s+/).filter(Boolean).length;
+                          return (
+                            <span
+                              key={`last-${idx}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
+                            >
+                              <span className="font-semibold">{chunk.section_ref}</span>
+                              <span className="text-[0.75rem] font-mono px-1.5 py-0.5 rounded bg-[var(--color-ivory)] border border-[var(--color-border)] text-[var(--color-muted)] tabular-nums">
+                                {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
+                              </span>
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="p-4 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)] max-h-64 overflow-y-auto space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    {previewChunks.map((chunk, idx) => (
-                      <span
-                        key={`all-${idx}`}
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[var(--color-gold)]/60 bg-[var(--color-surface)] text-[0.9375rem] font-medium text-[var(--color-ink)] shadow-2xs"
-                      >
-                        {chunk.section_ref}
-                      </span>
-                    ))}
+                <div className="p-4 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)] max-h-96 overflow-y-auto space-y-2">
+                  <div className="flex flex-col gap-2">
+                    {previewChunks.map((chunk, idx) => {
+                      const wordCount = chunk.content.split(/\s+/).filter(Boolean).length;
+                      const isUnusuallyLarge = wordCount > 1000;
+                      const cleanSnippet = chunk.content.replace(/\s+/g, " ").trim().slice(0, 60);
+
+                      return (
+                        <div
+                          key={`all-${idx}`}
+                          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 sm:px-3 sm:py-2 rounded-lg border text-[0.875rem] shadow-2xs transition-colors ${
+                            isUnusuallyLarge
+                              ? "border-amber-400 bg-amber-50/90 text-amber-950 ring-1 ring-amber-400"
+                              : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-semibold text-[0.9375rem] text-[var(--color-ink)]">
+                              {chunk.section_ref}
+                            </span>
+                            <span
+                              className={`text-[0.75rem] font-mono px-2 py-0.5 rounded border tabular-nums shrink-0 ${
+                                isUnusuallyLarge
+                                  ? "bg-amber-200/80 border-amber-400 font-bold text-amber-950"
+                                  : "bg-[var(--color-ivory)] border-[var(--color-border)] text-[var(--color-muted)]"
+                              }`}
+                            >
+                              {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
+                            </span>
+                          </div>
+
+                          <div className="min-w-0 flex-1 sm:text-right">
+                            <code className="text-[0.8125rem] font-mono text-[var(--color-muted)] bg-[var(--color-ivory)] px-2 py-1 rounded border border-[var(--color-border)] block sm:inline-block truncate max-w-full">
+                              {cleanSnippet}{chunk.content.length > 60 ? "…" : ""}
+                            </code>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Admin Debug Inspector (Temporary diagnostics panel) */}
+            {previewData.debugItems && previewData.debugItems.length > 0 && (
+              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <svg
+                      className="w-5 h-5 text-[var(--color-gold)] shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z"
+                      />
+                    </svg>
+                    <h3 className="font-heading text-lg sm:text-xl font-semibold text-[var(--color-ink)]">
+                      Section Detection Debug Inspector
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded-full text-[0.75rem] font-bold bg-[var(--color-ivory)] border border-[var(--color-gold)] text-[var(--color-ink)]">
+                      Admin Debug
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDebugOpen(!isDebugOpen)}
+                    className="px-3.5 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[0.875rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer"
+                  >
+                    {isDebugOpen ? "Collapse Inspector" : `Open Inspector (${previewData.debugItems.length} lines)`}
+                  </button>
+                </div>
+
+                {isDebugOpen && (
+                  <div className="space-y-3 pt-2">
+                    <p className="text-[0.9375rem] text-[var(--color-muted)] leading-relaxed">
+                      Lists every candidate line matching a section-start pattern, with line number, parsed provision, accepted/rejected status, and reasoning (showing first 60 characters):
+                    </p>
+
+                    {/* Filter buttons */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {(["all", "accepted", "rejected"] as const).map((filter) => {
+                        const count =
+                          filter === "all"
+                            ? previewData.debugItems!.length
+                            : previewData.debugItems!.filter((item) => item.status === filter).length;
+                        const isActive = debugFilter === filter;
+                        return (
+                          <button
+                            key={filter}
+                            type="button"
+                            onClick={() => setDebugFilter(filter)}
+                            className={`px-3 py-1 rounded-lg text-[0.875rem] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                              isActive
+                                ? "bg-[var(--color-ink)] text-[var(--color-ivory)] shadow-2xs"
+                                : "bg-[var(--color-ivory)] border border-[var(--color-border)] text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)]"
+                            }`}
+                          >
+                            {filter} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Table of candidate lines */}
+                    <div className="border border-[var(--color-border)] rounded-xl overflow-hidden bg-[var(--color-ivory)]">
+                      <div className="max-h-96 overflow-y-auto">
+                        <table className="w-full text-left text-[0.875rem] border-collapse">
+                          <thead className="sticky top-0 bg-[var(--color-surface)] border-b border-[var(--color-border)] z-10 text-[0.75rem] font-semibold text-[var(--color-muted)] uppercase tracking-wider">
+                            <tr>
+                              <th className="px-3 py-2.5">Line #</th>
+                              <th className="px-3 py-2.5">First 60 Characters</th>
+                              <th className="px-3 py-2.5">Parsed Ref</th>
+                              <th className="px-3 py-2.5">Status</th>
+                              <th className="px-3 py-2.5">Reason</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--color-border)]">
+                            {previewData.debugItems
+                              .filter((item) => debugFilter === "all" || item.status === debugFilter)
+                              .map((item, idx) => (
+                                <tr
+                                  key={idx}
+                                  className={
+                                    item.status === "accepted"
+                                      ? "hover:bg-emerald-50/50"
+                                      : "hover:bg-amber-50/50"
+                                  }
+                                >
+                                  <td className="px-3 py-2 font-mono text-xs text-[var(--color-muted)] whitespace-nowrap">
+                                    {item.lineNumber}
+                                  </td>
+                                  <td className="px-3 py-2 font-mono text-xs text-[var(--color-ink)] break-all max-w-xs">
+                                    {item.rawLine}
+                                  </td>
+                                  <td className="px-3 py-2 font-semibold text-[var(--color-ink)] whitespace-nowrap">
+                                    {item.parsedNum}
+                                  </td>
+                                  <td className="px-3 py-2 whitespace-nowrap">
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded text-xs font-bold ${
+                                        item.status === "accepted"
+                                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                          : "bg-amber-100 text-amber-800 border border-amber-300"
+                                      }`}
+                                    >
+                                      {item.status.toUpperCase()}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2 text-[0.8125rem] text-[var(--color-ink)] leading-snug">
+                                    {item.reason}
+                                  </td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Confirmation advisory */}
             <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 text-amber-950 flex items-start gap-3">

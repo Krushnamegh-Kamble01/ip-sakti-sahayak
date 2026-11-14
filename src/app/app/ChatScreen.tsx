@@ -22,6 +22,7 @@ interface ChatScreenProps {
   };
   initialChats?: Chat[];
   initialChatId?: string | null;
+  initialPrompt?: string | null;
 }
 
 /**
@@ -164,6 +165,7 @@ export default function ChatScreen({
   user,
   initialChats = [],
   initialChatId = null,
+  initialPrompt = null,
 }: ChatScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -182,7 +184,18 @@ export default function ChatScreen({
     }
     return "india";
   });
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState<string>(
+    () => initialPrompt || searchParams.get("prompt") || searchParams.get("q") || ""
+  );
+
+  // Synchronize prefilled prompt from search params when navigating
+  useEffect(() => {
+    const promptParam = searchParams.get("prompt") || searchParams.get("q");
+    if (promptParam) {
+      setInput(promptParam);
+    }
+  }, [searchParams]);
+
   const [isSending, setIsSending] = useState(false);
   const isSendingRef = useRef(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(() => Boolean(activeChatId));

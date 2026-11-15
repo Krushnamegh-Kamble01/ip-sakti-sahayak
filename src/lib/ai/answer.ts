@@ -1,27 +1,25 @@
+import "server-only";
+
 import { createClient } from "@/lib/supabase/server";
 import type { CitationItem, ConfidenceLevel, Jurisdiction, Message } from "@/types/chat";
+import {
+  MIN_SIMILARITY_THRESHOLD,
+  MSG_DAILY_QUOTA_EXHAUSTED,
+  MSG_RATE_LIMITED_OR_BUSY,
+  type GeminiFailureCase,
+  type AskQuestionParams,
+  type AskQuestionResult,
+} from "@/types/answer";
 
-/**
- * Named constant for minimum vector similarity threshold to trigger LLM generation.
- * As required: start at 0.55.
- */
-export const MIN_SIMILARITY_THRESHOLD = 0.55;
-
-/**
- * Standard user-facing messages for quota exhaustion and temporary rate limits.
- */
-export const MSG_DAILY_QUOTA_EXHAUSTED =
-  "Sahayak has reached its daily usage limit. Please try again later today.";
-export const MSG_RATE_LIMITED_OR_BUSY =
-  "Sahayak is currently busy, please try again in a minute.";
-
-/**
- * Type of Gemini API failure for status logging and message presentation.
- */
-export type GeminiFailureCase =
-  | "daily_quota_exhausted"
-  | "rate_limited_or_busy"
-  | "other";
+// Re-export constants and types for server consumers
+export {
+  MIN_SIMILARITY_THRESHOLD,
+  MSG_DAILY_QUOTA_EXHAUSTED,
+  MSG_RATE_LIMITED_OR_BUSY,
+  type GeminiFailureCase,
+  type AskQuestionParams,
+  type AskQuestionResult,
+};
 
 /**
  * Inspects Gemini response status and body to detect whether daily / per-day quota is exhausted.
@@ -360,20 +358,6 @@ function computeConfidence(
     return "medium";
   }
   return "low";
-}
-
-export interface AskQuestionParams {
-  chatId: string;
-  question: string;
-  jurisdiction: Jurisdiction;
-}
-
-export interface AskQuestionResult {
-  success: boolean;
-  userMessage?: Message;
-  assistantMessage?: Message;
-  error?: string;
-  limitExceeded?: boolean;
 }
 
 /**

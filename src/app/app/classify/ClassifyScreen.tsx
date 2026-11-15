@@ -18,7 +18,7 @@ import {
 import {
   MSG_DAILY_QUOTA_EXHAUSTED,
   MSG_RATE_LIMITED_OR_BUSY,
-} from "@/lib/ai/answer";
+} from "@/types/answer";
 import type { CitationItem } from "@/types/chat";
 import CitationDrawer from "@/components/chat/CitationDrawer";
 import ThemeToggle from "@/components/ThemeToggle";

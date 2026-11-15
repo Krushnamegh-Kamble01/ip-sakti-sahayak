@@ -10,8 +10,8 @@ import MessageBubble from "@/components/chat/MessageBubble";
 import EmptyChatState from "@/components/chat/EmptyChatState";
 import ChatInput from "@/components/chat/ChatInput";
 import CitationDrawer from "@/components/chat/CitationDrawer";
-import ThemeToggle from "@/components/ThemeToggle";
 import { askQuestionAction } from "./actions";
+import { toggleSaveAnswerAction } from "./saved/actions";
 
 interface ChatScreenProps {
   user: {
@@ -202,12 +202,71 @@ export default function ChatScreen({
   const [isLoadingMessages, setIsLoadingMessages] = useState(() => Boolean(activeChatId));
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [supabase] = useState(() => createClient());
+
   // Citation details drawer state
   const [activeCitation, setActiveCitation] = useState<CitationItem | null>(null);
   const [isCitationDrawerOpen, setIsCitationDrawerOpen] = useState(false);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [supabase] = useState(() => createClient());
+  // Saved bookmarks state (Set of message IDs)
+  const [savedMessageIds, setSavedMessageIds] = useState<Set<string>>(new Set());
+  const [savingMessageId, setSavingMessageId] = useState<string | null>(null);
+
+  // Load saved answers for the current user
+  useEffect(() => {
+    let isMounted = true;
+    supabase
+      .from("saved_answers")
+      .select("message_id")
+      .eq("user_id", user.id)
+      .then(({ data, error }) => {
+        if (!isMounted || error || !data) return;
+        const ids = new Set(data.map((d: { message_id: string }) => d.message_id));
+        setSavedMessageIds(ids);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [supabase, user.id]);
+
+  const handleToggleSave = async (messageId: string) => {
+    if (!messageId || messageId.startsWith("temp-") || savingMessageId) return;
+
+    // Optimistic toggle
+    const isCurrentlySaved = savedMessageIds.has(messageId);
+    setSavedMessageIds((prev) => {
+      const next = new Set(prev);
+      if (isCurrentlySaved) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+
+    setSavingMessageId(messageId);
+    try {
+      const res = await toggleSaveAnswerAction(messageId);
+      if (!res.success) {
+        // Revert on error
+        setSavedMessageIds((prev) => {
+          const next = new Set(prev);
+          if (isCurrentlySaved) next.add(messageId);
+          else next.delete(messageId);
+          return next;
+        });
+      }
+    } catch {
+      // Revert on catch
+      setSavedMessageIds((prev) => {
+        const next = new Set(prev);
+        if (isCurrentlySaved) next.add(messageId);
+        else next.delete(messageId);
+        return next;
+      });
+    } finally {
+      setSavingMessageId(null);
+    }
+  };
 
   const scrollToBottom = useCallback((smooth = true) => {
     messagesEndRef.current?.scrollIntoView({
@@ -464,7 +523,7 @@ export default function ChatScreen({
     : "New Conversation";
 
   return (
-    <div className="flex h-dvh w-full bg-[var(--color-ivory)] text-[var(--color-ink)] overflow-hidden font-sans">
+    <div className="flex h-full w-full bg-[var(--color-ivory)] text-[var(--color-ink)] overflow-hidden font-sans">
       {/* ── Left Sidebar (Desktop + Mobile Drawer) ───────────────────── */}
       <ChatSidebar
         chats={chats}
@@ -513,7 +572,6 @@ export default function ChatScreen({
           </div>
 
           <div className="shrink-0 flex items-center gap-2">
-            <ThemeToggle />
             <JurisdictionSwitch
               value={jurisdiction}
               onChange={(next) => setJurisdiction(next)}
@@ -544,6 +602,9 @@ export default function ChatScreen({
                   key={message.id}
                   message={message}
                   onSelectCitation={handleSelectCitation}
+                  isSaved={savedMessageIds.has(message.id)}
+                  onToggleSave={handleToggleSave}
+                  isSavingBookmark={savingMessageId === message.id}
                 />
               ))}
 

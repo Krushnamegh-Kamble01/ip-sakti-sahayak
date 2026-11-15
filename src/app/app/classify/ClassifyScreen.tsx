@@ -21,7 +21,6 @@ import {
 } from "@/types/answer";
 import type { CitationItem } from "@/types/chat";
 import CitationDrawer from "@/components/chat/CitationDrawer";
-import ThemeToggle from "@/components/ThemeToggle";
 
 interface ClassifyScreenProps {
   user: {
@@ -159,14 +158,11 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
             <span>Workspace</span>
           </Link>
 
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[var(--color-gold)]" />
-              <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
-                Classify My Product
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[var(--color-gold)]" />
+            <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
+              Classify My Product
+            </span>
           </div>
         </div>
       </header>

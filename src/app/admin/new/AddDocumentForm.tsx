@@ -23,7 +23,6 @@ import {
   finalizeDocumentAction,
   type DocumentExtractionStats,
 } from "../actions";
-import ThemeToggle from "@/components/ThemeToggle";
 
 interface AddDocumentFormProps {
   existingDocuments: SourceDocument[];
@@ -351,7 +350,6 @@ export default function AddDocumentForm({
           </Link>
 
           <div className="flex items-center gap-3">
-            <ThemeToggle />
             <span className="text-[0.8125rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
               Add Source Document
             </span>

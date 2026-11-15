@@ -6,11 +6,17 @@ import { formatJurisdiction } from "@/types/chat";
 interface MessageBubbleProps {
   message: Message;
   onSelectCitation?: (citation: CitationItem) => void;
+  isSaved?: boolean;
+  onToggleSave?: (messageId: string) => void;
+  isSavingBookmark?: boolean;
 }
 
 export default function MessageBubble({
   message,
   onSelectCitation,
+  isSaved = false,
+  onToggleSave,
+  isSavingBookmark = false,
 }: MessageBubbleProps) {
   const isUser = message.role === "user";
   const jurisdictionLabel = formatJurisdiction(message.jurisdiction);
@@ -186,6 +192,45 @@ export default function MessageBubble({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* ── Footer Actions: Bookmark Button ──────────────────────────── */}
+        {message.id && !message.id.startsWith("temp-") && (
+          <div className="mt-3 pt-2.5 border-t border-[var(--color-border)]/50 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              id={`bookmark-btn-${message.id}`}
+              onClick={() => onToggleSave?.(message.id)}
+              disabled={isSavingBookmark}
+              className={`
+                inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.8125rem] font-medium transition-all duration-150 cursor-pointer
+                focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-gold)] disabled:opacity-60 disabled:cursor-not-allowed
+                ${
+                  isSaved
+                    ? "bg-[var(--color-gold)]/15 text-[var(--color-gold)] font-semibold border border-[var(--color-gold)]/50 shadow-2xs"
+                    : "text-[var(--color-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface)] border border-transparent hover:border-[var(--color-border)]"
+                }
+              `}
+              title={isSaved ? "Saved to your library (click to unsave)" : "Bookmark this answer"}
+              aria-label={isSaved ? "Remove from saved answers" : "Save this answer"}
+            >
+              <svg
+                className={`w-4 h-4 transition-transform ${isSaved ? "fill-[var(--color-gold)] text-[var(--color-gold)]" : "text-current"}`}
+                fill={isSaved ? "currentColor" : "none"}
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z"
+                />
+              </svg>
+              <span>{isSaved ? "Saved" : "Save answer"}</span>
+            </button>
           </div>
         )}
       </div>

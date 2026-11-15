@@ -13,7 +13,6 @@ import {
   deleteDocumentAction,
   updateDocumentDetailsAction,
 } from "./actions";
-import ThemeToggle from "@/components/ThemeToggle";
 
 interface AdminLibraryViewProps {
   initialDocuments: SourceDocument[];
@@ -222,7 +221,6 @@ export default function AdminLibraryView({
           </div>
 
           <div className="flex items-center gap-3">
-            <ThemeToggle />
             <Link
               href="/admin/new"
               id="admin-add-doc-btn"

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { Chat } from "@/types/chat";
 import { formatJurisdiction } from "@/types/chat";
-import ThemeToggle from "@/components/ThemeToggle";
 
 interface TrashedChatWithDays extends Chat {
   daysLeft: number;
@@ -133,12 +132,9 @@ export default function TrashView({
             <span>Back to Chat</span>
           </Link>
 
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <span className="text-[0.75rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
-              Trash &amp; Archive
-            </span>
-          </div>
+          <span className="text-[0.75rem] uppercase tracking-widest text-[var(--color-muted)] font-semibold hidden sm:inline">
+            Trash &amp; Archive
+          </span>
         </div>
       </header>
 

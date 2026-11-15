@@ -143,3 +143,97 @@ h4 {
   --font-sans: var(--font-source-sans), system-ui, -apple-system, sans-serif;
   --font-heading: var(--font-cormorant), "Georgia", serif;
 }
+
+/* ── Editorial Landing Animations ─────────────────────────────────── */
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-on-scroll.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Gold drawing hairline */
+.gold-hairline {
+  display: block;
+  height: 2px;
+  width: 0;
+  background-color: var(--color-gold);
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-revealed .gold-hairline,
+.gold-hairline.is-revealed {
+  width: 3.5rem;
+}
+
+/* Citation chip pop animation with soft overshoot */
+.citation-pop {
+  transform: scale(0.92);
+  opacity: 0.7;
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease;
+}
+
+.is-revealed .citation-pop,
+.citation-pop.is-revealed {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* Hero gold underline animation under "the law" */
+@keyframes drawHeroUnderline {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.hero-gold-underline {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  height: 2px;
+  width: 0%;
+  background-color: var(--color-gold);
+  border-radius: 1px;
+  animation: drawHeroUnderline 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.25s forwards;
+}
+
+/* Stagger delays */
+.delay-100 { transition-delay: 100ms; }
+.delay-200 { transition-delay: 200ms; }
+.delay-300 { transition-delay: 300ms; }
+.delay-400 { transition-delay: 400ms; }
+
+/* Respect Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal-on-scroll {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .gold-hairline {
+    width: 3.5rem !important;
+  }
+  .hero-gold-underline {
+    animation: none !important;
+    width: 100% !important;
+  }
+  .citation-pop {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

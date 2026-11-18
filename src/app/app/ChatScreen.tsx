@@ -482,7 +482,7 @@ export default function ChatScreen({
           content: result.error || "Sahayak is currently busy, please try again in a minute.",
           jurisdiction: safeJurisdiction,
           citations: null,
-          confidence: "low",
+          confidence: null,
           created_at: new Date().toISOString(),
         });
       }
@@ -508,7 +508,7 @@ export default function ChatScreen({
         content: "Sahayak is currently busy, please try again in a minute.",
         jurisdiction: safeJurisdiction,
         citations: null,
-        confidence: "low",
+        confidence: null,
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => deduplicateAndMergeMessages(prev, [friendlyErrorMsg], tempUserMsgId));

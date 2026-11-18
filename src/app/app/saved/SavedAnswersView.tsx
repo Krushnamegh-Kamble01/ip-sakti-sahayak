@@ -204,13 +204,46 @@ export default function SavedAnswersView({
               >
                 {/* Header with Jurisdiction Tag & Saved Date */}
                 <div className="flex items-center justify-between gap-3 flex-wrap border-b border-[var(--color-border)]/60 pb-3.5">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[0.75rem] font-semibold tracking-wider uppercase bg-[var(--color-ivory)] border border-[var(--color-gold)]/50 text-[var(--color-ink)]">
                       {jurLabel}
                     </span>
                     <span className="text-[0.8125rem] text-[var(--color-muted)]">
                       Saved on {savedDate}
                     </span>
+                    {/* Confidence Label: only shown when answer has at least one citation */}
+                    {item.citations && item.citations.length > 0 && item.confidence && (() => {
+                      const conf = item.confidence.toLowerCase();
+                      return (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--color-ivory)] border border-[var(--color-border)] select-none">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              conf === "high"
+                                ? "bg-[var(--color-confidence-high-dot)]"
+                                : conf === "medium"
+                                ? "bg-[var(--color-confidence-medium-dot)]"
+                                : "bg-[var(--color-confidence-low-dot)]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={
+                              conf === "high"
+                                ? "text-[var(--color-confidence-high-text)] font-semibold"
+                                : conf === "medium"
+                                ? "text-[var(--color-confidence-medium-text)] font-semibold"
+                                : "text-[var(--color-confidence-low-text)] font-medium"
+                            }
+                          >
+                            {conf === "high"
+                              ? "High confidence"
+                              : conf === "medium"
+                              ? "Medium confidence"
+                              : "Low confidence"}
+                          </span>
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center gap-2">

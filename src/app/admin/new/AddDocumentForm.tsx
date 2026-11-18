@@ -64,6 +64,7 @@ export default function AddDocumentForm({
   const [showAllSectionRefs, setShowAllSectionRefs] = useState(false);
   const [debugFilter, setDebugFilter] = useState<"all" | "accepted" | "rejected">("all");
   const [isDebugOpen, setIsDebugOpen] = useState(false);
+  const [isExtractionDiagnosticsExpanded, setIsExtractionDiagnosticsExpanded] = useState(false);
 
   // Embedding / Saving progress state
   const [isProcessing, setIsProcessing] = useState(false);
@@ -473,58 +474,88 @@ export default function AddDocumentForm({
             {/* Extraction Diagnostics Card (UI-only diagnostics) */}
             {previewData.extractionStats && (
               <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xs space-y-3">
-                <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--color-border)]">
+                <div className="flex items-center justify-between flex-wrap gap-2.5">
                   <div className="flex items-center gap-2">
                     <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" aria-hidden="true" />
-                    <h3 className="font-semibold text-[1rem] text-[var(--color-ink)] uppercase tracking-wider">
+                    <h3 className="font-semibold text-[0.9375rem] sm:text-[1rem] text-[var(--color-ink)] uppercase tracking-wider">
                       Extraction Diagnostics
                     </h3>
                   </div>
-                  <span className="text-[0.8125rem] font-medium text-[var(--color-muted)]">
-                    Logged to preview UI only (never to server terminal)
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
-                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
-                      Total PDF Pages
+                  <div className="flex items-center gap-3 ml-auto flex-wrap">
+                    <span className="text-[0.8125rem] sm:text-[0.875rem] font-medium text-[var(--color-muted)]">
+                      {previewData.extractionStats.totalPages} pages · {previewData.extractionStats.pagesWithText} pages with text · {previewData.extractionStats.totalWords.toLocaleString()} words
                     </span>
-                    <span className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tabular-nums">
-                      {previewData.extractionStats.totalPages}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
-                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
-                      Pages with Text
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">
-                      {previewData.extractionStats.pagesWithText}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
-                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
-                      Extracted Words
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-[var(--color-gold)] tabular-nums">
-                      {previewData.extractionStats.totalWords.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
-                    <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
-                      Total Characters
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tabular-nums">
-                      {previewData.extractionStats.totalCharacters.toLocaleString()}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsExtractionDiagnosticsExpanded((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-ivory)] hover:border-[var(--color-gold)] text-xs font-semibold text-[var(--color-ink)] transition-colors cursor-pointer shadow-2xs"
+                      aria-expanded={isExtractionDiagnosticsExpanded}
+                    >
+                      <span>{isExtractionDiagnosticsExpanded ? "Collapse" : "Expand"}</span>
+                      <svg
+                        className={`w-3.5 h-3.5 transition-transform duration-150 ${isExtractionDiagnosticsExpanded ? "rotate-180" : ""}`}
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                      </svg>
+                    </button>
                   </div>
                 </div>
 
-                <p className="text-[0.875rem] text-[var(--color-muted)] leading-relaxed">
-                  {previewData.extractionStats.pagesWithText === previewData.extractionStats.totalPages
-                    ? "✓ Every page of the PDF produced readable text. Full Act text was extracted without character limit, page limit, or body-size cut-off."
-                    : `⚠️ ${previewData.extractionStats.totalPages - previewData.extractionStats.pagesWithText} page(s) did not produce text (e.g. blank pages or unparsed images).`}
-                </p>
+                {isExtractionDiagnosticsExpanded && (
+                  <div className="space-y-3 pt-3 border-t border-[var(--color-border)]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[0.8125rem] font-medium text-[var(--color-muted)]">
+                        Logged to preview UI only (never to server terminal)
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                        <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                          Total PDF Pages
+                        </span>
+                        <span className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tabular-nums">
+                          {previewData.extractionStats.totalPages}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                        <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                          Pages with Text
+                        </span>
+                        <span className="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">
+                          {previewData.extractionStats.pagesWithText}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                        <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                          Extracted Words
+                        </span>
+                        <span className="text-xl sm:text-2xl font-bold text-[var(--color-gold)] tabular-nums">
+                          {previewData.extractionStats.totalWords.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[var(--color-ivory)] border border-[var(--color-border)]">
+                        <span className="block text-[0.75rem] uppercase tracking-wider text-[var(--color-muted)] font-semibold">
+                          Total Characters
+                        </span>
+                        <span className="text-xl sm:text-2xl font-bold text-[var(--color-ink)] tabular-nums">
+                          {previewData.extractionStats.totalCharacters.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-[0.875rem] text-[var(--color-muted)] leading-relaxed">
+                      {previewData.extractionStats.pagesWithText === previewData.extractionStats.totalPages
+                        ? "✓ Every page of the PDF produced readable text. Full Act text was extracted without character limit, page limit, or body-size cut-off."
+                        : `⚠️ ${previewData.extractionStats.totalPages - previewData.extractionStats.pagesWithText} page(s) did not produce text (e.g. blank pages or unparsed images).`}
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 

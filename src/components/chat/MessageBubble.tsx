@@ -104,56 +104,52 @@ export default function MessageBubble({
         </div>
 
         {/* ── Citation Chips & Confidence Row ──────────────────────────── */}
-        {(citations.length > 0 || confidenceStr) && (
+        {citations.length > 0 && (
           <div
             data-slot="citations-and-confidence-row"
             className="mt-3.5 pt-3 border-t border-[var(--color-border)]/60 flex flex-wrap items-center justify-between gap-2.5"
           >
             {/* Citation chips list */}
-            {citations.length > 0 ? (
-              <div
-                data-slot="citation-chips-container"
-                className="flex flex-wrap items-center gap-2"
-              >
-                {citations.map((c, index) => {
-                  const label = `${c.citation_label}${
-                    c.section_ref ? `, ${c.section_ref}` : ""
-                  }`;
+            <div
+              data-slot="citation-chips-container"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {citations.map((c, index) => {
+                const label = `${c.citation_label}${
+                  c.section_ref ? `, ${c.section_ref}` : ""
+                }`;
 
-                  return (
-                    <button
-                      key={`${c.chunk_id || index}-${c.section_ref}`}
-                      type="button"
-                      onClick={() => onSelectCitation?.(c)}
-                      className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-gold)] hover:bg-[var(--color-surface-hover)] text-xs font-medium text-[var(--color-ink)] transition-all duration-150 cursor-pointer shadow-2xs"
-                      title="Click to view full statutory citation and official passage"
+                return (
+                  <button
+                    key={`${c.chunk_id || index}-${c.section_ref}`}
+                    type="button"
+                    onClick={() => onSelectCitation?.(c)}
+                    className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-gold)] hover:bg-[var(--color-surface-hover)] text-xs font-medium text-[var(--color-ink)] transition-all duration-150 cursor-pointer shadow-2xs"
+                    title="Click to view full statutory citation and official passage"
+                  >
+                    <svg
+                      className="w-3.5 h-3.5 text-[var(--color-gold)] group-hover:scale-110 transition-transform shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
                     >
-                      <svg
-                        className="w-3.5 h-3.5 text-[var(--color-gold)] group-hover:scale-110 transition-transform shrink-0"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"
-                        />
-                      </svg>
-                      <span className="truncate max-w-[240px] sm:max-w-[320px]">
-                        {label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div />
-            )}
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"
+                      />
+                    </svg>
+                    <span className="truncate max-w-[240px] sm:max-w-[320px]">
+                      {label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-            {/* Confidence Label with Indicator Dot */}
+            {/* Confidence Label with Indicator Dot - only shown when at least one citation */}
             {confidenceStr && (
               <div
                 data-slot="confidence-label-container"

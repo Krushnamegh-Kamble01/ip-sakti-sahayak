@@ -300,28 +300,37 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
                       </h2>
                     </div>
 
-                    {/* Confidence Badge if available and not in error */}
-                    {!isDailyLimit && !isBusyLimit && classificationResult.confidence && (
+                    {/* Confidence Badge: only shown when answer has at least one citation */}
+                    {!isDailyLimit &&
+                      !isBusyLimit &&
+                      classificationResult.citations &&
+                      classificationResult.citations.length > 0 &&
+                      classificationResult.confidence && (
                       <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink)] select-none">
                         <span
                           className={`h-2 w-2 rounded-full ${
-                            classificationResult.confidence === "high"
+                            classificationResult.confidence.toLowerCase() === "high"
                               ? "bg-[var(--color-confidence-high-dot)]"
-                              : classificationResult.confidence === "medium"
+                              : classificationResult.confidence.toLowerCase() === "medium"
                               ? "bg-[var(--color-confidence-medium-dot)]"
                               : "bg-[var(--color-confidence-low-dot)]"
                           }`}
                         />
                         <span
                           className={
-                            classificationResult.confidence === "high"
+                            classificationResult.confidence.toLowerCase() === "high"
                               ? "text-[var(--color-confidence-high-text)] font-semibold"
-                              : classificationResult.confidence === "medium"
+                              : classificationResult.confidence.toLowerCase() === "medium"
                               ? "text-[var(--color-confidence-medium-text)] font-semibold"
                               : "text-[var(--color-confidence-low-text)] font-medium"
                           }
                         >
-                          {classificationResult.confidence} Confidence
+                          {classificationResult.confidence.toLowerCase() === "high"
+                            ? "High"
+                            : classificationResult.confidence.toLowerCase() === "medium"
+                            ? "Medium"
+                            : "Low"}{" "}
+                          confidence
                         </span>
                       </span>
                     )}

@@ -1,60 +1,41 @@
-import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import IpBasicsView, { type GlossaryTerm } from "./IpBasicsView";
 
 export const metadata = {
   title: "IP Basics · IP Sakti Sahayak",
   description:
-    "Essential guidance on Patents, Trademarks, TKDL, and Biodiversity Access regulations in India.",
+    "Overview of Indian and International intellectual property laws, patent rules, biodiversity regulations, and glossary for Ayurveda.",
 };
 
-export default function IpBasicsPage() {
-  return (
-    <div className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 flex flex-col items-center justify-center text-center">
-      <div className="p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xs mb-6 text-[var(--color-gold)]">
-        <svg
-          className="w-10 h-10"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={1.8}
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"
-          />
-        </svg>
-      </div>
+export default async function IpBasicsPage() {
+  await connection();
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-gold)]/50 text-[var(--color-gold)] text-[0.8125rem] font-semibold uppercase tracking-wider mb-4">
-        <span className="h-2 w-2 rounded-full bg-[var(--color-gold)] animate-pulse" />
-        Coming soon
-      </div>
+  if (!user) {
+    redirect("/");
+  }
 
-      <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-normal text-[var(--color-ink)] mb-4">
-        Intellectual Property Basics
-      </h1>
+  // Fetch glossary terms from Supabase
+  const { data, error } = await supabase
+    .from("glossary_terms")
+    .select("*")
+    .order("term", { ascending: true });
 
-      <p className="text-[1.0625rem] text-[var(--color-muted)] max-w-xl leading-relaxed mb-8">
-        An educational primer designed to guide practitioners and researchers through Section 3(p)
-        exclusions, Traditional Knowledge Digital Library (TKDL) priors, trademark classes 3 &amp; 5,
-        and National Biodiversity Authority (NBA) approval mandates.
-      </p>
+  if (error) {
+    console.error("[IP Basics] Failed to load glossary_terms:", error.message);
+  }
 
-      <div className="flex items-center gap-4">
-        <Link
-          href="/app"
-          className="px-6 py-3 rounded-xl border border-[var(--color-gold)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] text-[var(--color-ink)] text-[1rem] font-semibold transition-all shadow-2xs cursor-pointer"
-        >
-          Return to Chat
-        </Link>
-        <Link
-          href="/app/sources"
-          className="px-6 py-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] text-[var(--color-muted)] hover:text-[var(--color-ink)] text-[1rem] font-medium transition-colors cursor-pointer"
-        >
-          View Statutes
-        </Link>
-      </div>
-    </div>
-  );
+  const glossaryTerms: GlossaryTerm[] = (data || []).map((row: any) => ({
+    id: row.id ?? undefined,
+    term: row.term ?? "",
+    definition: row.definition ?? "",
+    category: row.category ?? null,
+  })).filter((item: GlossaryTerm) => item.term && item.definition);
+
+  return <IpBasicsView initialGlossaryTerms={glossaryTerms} />;
 }

@@ -165,7 +165,7 @@ export default function CitationDrawer({
           </div>
 
           {/* ── Drawer Scrollable Content ────────────────────────────── */}
-          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
+          <div data-slot="citation-drawer-body" className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
             {/* Document Title & Reference Badges */}
             <div className="space-y-3">
               <h2

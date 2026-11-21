@@ -112,9 +112,20 @@ export default function IpBasicsView({ initialGlossaryTerms }: IpBasicsViewProps
       {/* ── TOP SECTION: Header, Intro & Notice ──────────────────────── */}
       <header className="space-y-6">
         <div className="space-y-3">
-          <span className="text-[0.8125rem] font-semibold uppercase tracking-widest text-[var(--color-gold)] block">
-            Statutory Primer &amp; Terminology
-          </span>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <span className="text-[0.8125rem] font-semibold uppercase tracking-widest text-[var(--color-gold)] block">
+              Statutory Primer &amp; Terminology
+            </span>
+            <Link
+              href="/app/registries"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-gold)] hover:underline"
+            >
+              <span>Where to file</span>
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+              </svg>
+            </Link>
+          </div>
           <h1 className="font-heading text-4xl sm:text-5xl font-normal tracking-tight text-[var(--color-ink)]">
             Intellectual Property Basics
           </h1>

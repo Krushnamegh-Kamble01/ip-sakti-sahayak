@@ -107,7 +107,7 @@ export default function ChatSidebar({
       </div>
 
       {/* ── Middle Section: Chat List ─────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
+      <div data-slot="chat-sidebar-list" className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
         <div className="px-2 pb-1.5 flex items-center justify-between text-[0.75rem] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
           <span>Recent chats</span>
           <span className="text-[0.6875rem] font-normal lowercase">

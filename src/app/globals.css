@@ -4,6 +4,14 @@
 
 /* ── Light Design tokens (Default) ─────────────────────────────────── */
 :root {
+  /* Enforce light color-scheme so browser never forces dark scrollbars in light mode */
+  color-scheme: light;
+
+  /* Scrollbar theme variables */
+  --sb-track: #f4efe3;
+  --sb-thumb: #d9cfb8;
+  --sb-thumb-hover: #b8923a;
+
   /* Core brand tokens */
   --color-ivory: #fbf8f1;
   --color-gold: #b8923a;
@@ -51,6 +59,14 @@
 /* ── Dark Design tokens ────────────────────────────────────────────── */
 .dark,
 [data-theme="dark"] {
+  /* Enforce dark color-scheme in dark mode */
+  color-scheme: dark;
+
+  /* Scrollbar theme variables */
+  --sb-track: #1a1712;
+  --sb-thumb: #4a4233;
+  --sb-thumb-hover: #8a6f2e;
+
   /* Core brand tokens */
   --color-ivory: #15130f;
   --color-gold: #c9a24b;
@@ -92,6 +108,50 @@
   --color-overlay: rgba(0, 0, 0, 0.7);
 }
 
+/* ── Custom Theme Scrollbars ────────────────────────────────────────── */
+:root,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+
+/* Direct application on every scrolling element so modern Chrome / Firefox / Safari render themed scrollbars */
+html,
+body,
+.overflow-y-auto,
+.overflow-x-auto,
+.overflow-auto,
+[data-slot="messages-container"],
+[data-slot="chat-sidebar-list"],
+[data-slot="citation-drawer-body"],
+[data-slot="app-scroll-container"] {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--sb-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--sb-thumb);
+  border-radius: 9999px;
+  border: 2px solid var(--sb-track);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sb-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--sb-track);
+}
+
 /* ── Base ──────────────────────────────────────────────────────────── */
 *,
 *::before,
@@ -101,7 +161,6 @@
 
 html {
   scroll-behavior: smooth;
-  color-scheme: light dark;
 }
 
 body {

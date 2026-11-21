@@ -42,7 +42,7 @@ export default async function AppLayout({
   return (
     <div className="h-dvh flex flex-col overflow-hidden bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans">
       <TopMenuBar user={userData} />
-      <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+      <div data-slot="app-scroll-container" className="flex-1 flex flex-col min-h-0 overflow-y-auto">
         {children}
       </div>
     </div>

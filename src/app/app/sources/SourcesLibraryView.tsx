@@ -64,11 +64,22 @@ export default function SourcesLibraryView({
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8 font-sans">
       {/* ── Page Header ─────────────────────────────────────────────── */}
       <div className="space-y-3">
-        <div className="flex items-center gap-3">
-          <div className="h-0.5 w-6 bg-[var(--color-gold)]" aria-hidden="true" />
-          <span className="text-[0.8125rem] font-semibold uppercase tracking-widest text-[var(--color-muted)]">
-            Statutory Reference Library
-          </span>
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-3">
+            <div className="h-0.5 w-6 bg-[var(--color-gold)]" aria-hidden="true" />
+            <span className="text-[0.8125rem] font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+              Statutory Reference Library
+            </span>
+          </div>
+          <Link
+            href="/app/registries"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-gold)] hover:underline"
+          >
+            <span>Where to file</span>
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+            </svg>
+          </Link>
         </div>
         <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-normal text-[var(--color-ink)]">
           Source Documents

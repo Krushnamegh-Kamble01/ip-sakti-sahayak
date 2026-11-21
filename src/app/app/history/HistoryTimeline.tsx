@@ -113,6 +113,34 @@ const SPROUTS_CONFIG = [
   { percent: 91, direction: "right" as const },
 ];
 
+// Helper to find the actual scrolling container in the DOM hierarchy
+function getActualScrollContainer(root: HTMLElement | null): HTMLElement | Window {
+  // Check layout's data-slot first
+  if (typeof document !== "undefined") {
+    const layoutContainer = document.querySelector('[data-slot="app-scroll-container"]') as HTMLElement | null;
+    if (layoutContainer && layoutContainer.scrollHeight > layoutContainer.clientHeight) {
+      return layoutContainer;
+    }
+  }
+  // Check any ancestor with overflow-y auto/scroll
+  let curr = root ? root.parentElement : null;
+  while (curr && curr !== document.body && curr !== document.documentElement) {
+    const style = window.getComputedStyle(curr);
+    if (/(auto|scroll)/.test(style.overflowY) && curr.scrollHeight > curr.clientHeight) {
+      return curr;
+    }
+    curr = curr.parentElement;
+  }
+  // Check any .overflow-y-auto on page
+  if (typeof document !== "undefined") {
+    const anyScroller = document.querySelector(".overflow-y-auto") as HTMLElement | null;
+    if (anyScroller && anyScroller.scrollHeight > anyScroller.clientHeight) {
+      return anyScroller;
+    }
+  }
+  return window;
+}
+
 export default function HistoryTimeline() {
   const containerRef = useRef<HTMLDivElement>(null);
   const timelineTrackRef = useRef<HTMLDivElement>(null);
@@ -120,6 +148,8 @@ export default function HistoryTimeline() {
   const eraRefs = useRef<(HTMLElement | null)[]>([]);
   const [activeEraId, setActiveEraId] = useState<number>(1);
   const [isJsReady, setIsJsReady] = useState(false);
+  const isClickScrollingRef = useRef(false);
+  const clickScrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Progressive enhancement fallback to reveal all
   const revealAll = useCallback(() => {
@@ -128,12 +158,40 @@ export default function HistoryTimeline() {
     elements.forEach((el) => el.classList.add("revealed"));
   }, []);
 
-  // Jump to specific era smoothly
-  const scrollToEra = (eraId: number) => {
-    const targetEl = eraRefs.current[eraId - 1];
-    if (targetEl) {
-      targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  // Jump to specific era smoothly with scrollIntoView and reduced motion support
+  const handleEraClick = (e: React.MouseEvent<HTMLAnchorElement>, eraId: number) => {
+    e.preventDefault();
+
+    // Set active era immediately
+    setActiveEraId(eraId);
+
+    // Pause scroll-spy for 900ms so it cannot override the clicked era while smooth scrolling
+    isClickScrollingRef.current = true;
+    if (clickScrollTimeoutRef.current) {
+      clearTimeout(clickScrollTimeoutRef.current);
     }
+    clickScrollTimeoutRef.current = setTimeout(() => {
+      isClickScrollingRef.current = false;
+    }, 900);
+
+    const targetId = `era-${eraId}`;
+    const targetEl = document.getElementById(targetId);
+
+    const isReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = isReducedMotion ? "auto" : "smooth";
+
+    if (targetEl && typeof targetEl.scrollIntoView === "function") {
+      try {
+        targetEl.scrollIntoView({ behavior, block: "start" });
+        window.history.pushState(null, "", `#${targetId}`);
+        return;
+      } catch {
+        // Fall back below
+      }
+    }
+
+    // Fallback if scrollIntoView throws or element is missing
+    window.location.hash = `#${targetId}`;
   };
 
   useEffect(() => {
@@ -144,9 +202,11 @@ export default function HistoryTimeline() {
     setIsJsReady(true);
     root.classList.add("js-ready");
 
-    const scrollContainer =
-      (root.parentElement?.closest(".overflow-y-auto") as HTMLElement | null) ||
-      document.documentElement;
+    const scrollContainer = getActualScrollContainer(root);
+    const isWindow =
+      scrollContainer === window ||
+      scrollContainer === document.documentElement ||
+      scrollContainer === document.body;
 
     // IntersectionObserver for staggered item reveals
     const revealItems = root.querySelectorAll<HTMLElement>(".reveal-item");
@@ -159,7 +219,7 @@ export default function HistoryTimeline() {
         });
       },
       {
-        root: scrollContainer === document.documentElement ? null : scrollContainer,
+        root: isWindow ? null : (scrollContainer as HTMLElement),
         rootMargin: "0px 0px -10% 0px",
         threshold: 0.1,
       }
@@ -170,10 +230,9 @@ export default function HistoryTimeline() {
     // Immediately reveal items already visible on load
     revealItems.forEach((el) => {
       const rect = el.getBoundingClientRect();
-      const contRect =
-        scrollContainer === document.documentElement
-          ? { top: 0, bottom: window.innerHeight }
-          : scrollContainer.getBoundingClientRect();
+      const contRect = isWindow
+        ? { top: 0, bottom: window.innerHeight }
+        : (scrollContainer as HTMLElement).getBoundingClientRect();
       if (rect.top < contRect.bottom && rect.bottom > contRect.top) {
         el.classList.add("revealed");
       }
@@ -181,7 +240,7 @@ export default function HistoryTimeline() {
 
     // Real-time scroll listener for:
     // 1. Drawing the vertical gold line dynamically
-    // 2. Active era tracking for side indicator
+    // 2. Active era tracking for side indicator (closest to vertical middle of visible area, paused during click scroll)
     // 3. Subtle desktop parallax on illustration layers
     let rafId: number | null = null;
 
@@ -190,50 +249,60 @@ export default function HistoryTimeline() {
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
 
+        const contRect = isWindow
+          ? { top: 0, bottom: window.innerHeight, height: window.innerHeight }
+          : (scrollContainer as HTMLElement).getBoundingClientRect();
+
         // 1. Update gold line length
         const track = timelineTrackRef.current;
         const line = goldLineRef.current;
         if (track && line) {
           const trackRect = track.getBoundingClientRect();
-          const contTop =
-            scrollContainer === document.documentElement
-              ? 0
-              : scrollContainer.getBoundingClientRect().top;
-          const contHeight =
-            scrollContainer === document.documentElement
-              ? window.innerHeight
-              : scrollContainer.clientHeight;
-
-          const scrolledPast = contTop + contHeight * 0.65 - trackRect.top;
+          const scrolledPast = contRect.top + contRect.height * 0.65 - trackRect.top;
           const ratio = Math.max(0, Math.min(1, scrolledPast / trackRect.height));
           line.style.height = `${(ratio * 100).toFixed(1)}%`;
         }
 
-        // 2. Active era indicator tracking
-        const viewportCenter = window.innerHeight / 2;
-        let currentEra = 1;
-        let closestDist = Infinity;
+        // 2. Active era indicator tracking: closest to vertical middle of visible area
+        // Only run when not in the 900ms pause from an era click
+        if (!isClickScrollingRef.current) {
+          const visibleMiddle = contRect.top + contRect.height / 2;
+          let currentEra = 1;
+          let closestDist = Infinity;
 
-        eraRefs.current.forEach((eraEl, idx) => {
-          if (!eraEl) return;
-          const rect = eraEl.getBoundingClientRect();
-          const dist = Math.abs(rect.top + rect.height / 2 - viewportCenter);
-          if (dist < closestDist) {
-            closestDist = dist;
-            currentEra = idx + 1;
-          }
-        });
-        setActiveEraId(currentEra);
+          eras.forEach((era, idx) => {
+            const eraEl = document.getElementById(`era-${era.id}`) || eraRefs.current[idx];
+            if (!eraEl) return;
+            const rect = eraEl.getBoundingClientRect();
+
+            // Distance from the era block to visibleMiddle
+            let dist: number;
+            if (visibleMiddle >= rect.top && visibleMiddle <= rect.bottom) {
+              dist = 0; // Directly inside this era block
+            } else if (visibleMiddle < rect.top) {
+              dist = rect.top - visibleMiddle;
+            } else {
+              dist = visibleMiddle - rect.bottom;
+            }
+
+            if (dist < closestDist) {
+              closestDist = dist;
+              currentEra = era.id;
+            }
+          });
+          setActiveEraId(currentEra);
+        }
 
         // 3. Slow Desktop Parallax (>= 768px and no reduced motion)
         const isReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const isDesktop = window.innerWidth >= 768;
 
         if (isDesktop && !isReducedMotion) {
+          const visibleMiddle = contRect.top + contRect.height / 2;
           eraRefs.current.forEach((eraEl) => {
             if (!eraEl) return;
             const rect = eraEl.getBoundingClientRect();
-            const offset = (rect.top + rect.height / 2 - viewportCenter) * 0.05;
+            const offset = (rect.top + rect.height / 2 - visibleMiddle) * 0.05;
             const clamped = Math.max(-16, Math.min(16, offset));
             eraEl.style.setProperty("--parallax-y-main", `${(clamped * -0.5).toFixed(1)}px`);
             eraEl.style.setProperty("--parallax-y-sub1", `${(clamped * 0.7).toFixed(1)}px`);
@@ -243,10 +312,11 @@ export default function HistoryTimeline() {
       });
     };
 
-    // Attach scroll listener to the designated container or window
-    const targetScrollable =
-      scrollContainer === document.documentElement ? window : scrollContainer;
-    targetScrollable.addEventListener("scroll", onScroll, { passive: true });
+    // Attach scroll listeners: both to the detected container and window
+    if (!isWindow && scrollContainer instanceof HTMLElement) {
+      scrollContainer.addEventListener("scroll", onScroll, { passive: true });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
 
     // Initial calculation
@@ -257,9 +327,15 @@ export default function HistoryTimeline() {
 
     return () => {
       observer.disconnect();
-      targetScrollable.removeEventListener("scroll", onScroll);
+      if (!isWindow && scrollContainer instanceof HTMLElement) {
+        scrollContainer.removeEventListener("scroll", onScroll);
+      }
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
       clearTimeout(fallbackTimer);
+      if (clickScrollTimeoutRef.current) {
+        clearTimeout(clickScrollTimeoutRef.current);
+      }
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [revealAll]);
@@ -267,49 +343,60 @@ export default function HistoryTimeline() {
   return (
     <div
       ref={containerRef}
-      className="relative min-h-dvh bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans selection:bg-[var(--color-gold)]/20 overflow-x-hidden"
+      className="relative min-h-dvh bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans selection:bg-[var(--color-gold)]/20 overflow-x-clip"
     >
       {/* ── Slim Desktop Side Progress Marker ───────────────────────── */}
       <nav
         aria-label="History of Ayurveda Timeline Navigation"
-        className="hidden xl:flex fixed right-6 2xl:right-10 top-1/2 -translate-y-1/2 flex-col items-end gap-3.5 z-40"
+        className="hidden xl:flex fixed right-6 2xl:right-10 top-1/2 -translate-y-1/2 flex-col items-end gap-2.5 z-50 pointer-events-auto select-none"
       >
-        <div className="text-[0.6875rem] font-mono uppercase tracking-widest text-[var(--color-gold)] pr-1 mb-1">
+        <div className="text-[0.6875rem] font-mono uppercase tracking-widest text-[var(--color-gold)] pr-3 mb-1 pointer-events-none">
           Eras
         </div>
         {eras.map((era) => {
           const isActive = era.id === activeEraId;
           return (
-            <button
+            <a
               key={era.id}
-              type="button"
-              onClick={() => scrollToEra(era.id)}
-              className="group flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-gold)] rounded-full py-1 cursor-pointer"
-              aria-label={`Jump to Era ${era.id}: ${era.title}`}
+              href={`#era-${era.id}`}
+              id={`era-nav-anchor-${era.id}`}
+              onClick={(e) => handleEraClick(e, era.id)}
+              className="group flex items-center justify-end gap-2.5 p-1 rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-gold)] transition-all duration-150"
+              aria-label={`Go to era ${era.id}: ${era.title}`}
+              aria-current={isActive ? "true" : undefined}
             >
-              {/* Tooltip / Label on hover */}
+              {/* Tooltip / Label */}
               <span
-                className={`text-xs font-serif tracking-wide transition-all duration-200 pointer-events-none whitespace-nowrap px-2.5 py-1 rounded-md border shadow-2xs ${
+                className={`text-xs font-serif tracking-wide transition-all duration-200 whitespace-nowrap px-3 py-1.5 rounded-lg border shadow-2xs cursor-pointer ${
                   isActive
-                    ? "opacity-100 translate-x-0 bg-[var(--color-surface)] text-[var(--color-ink)] border-[var(--color-gold)]/50 font-medium"
-                    : "opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 bg-[var(--color-surface)] text-[var(--color-muted)] border-[var(--color-border)]"
+                    ? "opacity-100 translate-x-0 bg-[var(--color-surface)] text-[var(--color-ink)] border-[var(--color-gold)]/60 font-semibold shadow-xs"
+                    : "opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 bg-[var(--color-surface)] text-[var(--color-muted)] border-[var(--color-border)] hover:border-[var(--color-gold)]/40 hover:text-[var(--color-ink)]"
                 }`}
               >
-                <span className="text-[var(--color-gold)] font-mono mr-1.5">{era.id}.</span>
+                <span className="text-[var(--color-gold)] font-mono mr-1.5 font-bold">
+                  {era.id}.
+                </span>
                 {era.title}
               </span>
 
-              {/* Progress Node */}
+              {/* Progress Node with >= 32px hit area */}
               <div
-                className={`relative flex items-center justify-center transition-all duration-200 ${
-                  isActive
-                    ? "w-4 h-4 rounded-full border-2 border-[var(--color-gold)] bg-[var(--color-surface)]"
-                    : "w-2.5 h-2.5 rounded-full bg-[var(--color-border)] group-hover:bg-[var(--color-gold)]/70"
-                }`}
+                className="w-8 h-8 min-w-[32px] min-h-[32px] flex items-center justify-center shrink-0 rounded-full group-hover:bg-[var(--color-gold)]/15 group-focus-visible:bg-[var(--color-gold)]/15 transition-colors cursor-pointer"
+                title={`Go to era ${era.id}: ${era.title}`}
               >
-                {isActive && <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-gold)]" />}
+                <div
+                  className={`relative flex items-center justify-center transition-all duration-200 ${
+                    isActive
+                      ? "w-4 h-4 rounded-full border-2 border-[var(--color-gold)] bg-[var(--color-surface)] shadow-2xs scale-110"
+                      : "w-2.5 h-2.5 rounded-full bg-[var(--color-border)] group-hover:bg-[var(--color-gold)]/80 group-hover:scale-125"
+                  }`}
+                >
+                  {isActive && (
+                    <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-gold)]" />
+                  )}
+                </div>
               </div>
-            </button>
+            </a>
           );
         })}
       </nav>
@@ -389,7 +476,8 @@ export default function HistoryTimeline() {
                   ref={(el) => {
                     eraRefs.current[index] = el;
                   }}
-                  className="relative group scroll-mt-24"
+                  className="relative group scroll-mt-[96px]"
+                  style={{ scrollMarginTop: "96px" }}
                 >
                   {/* Small leaf-and-lotus divider between consecutive eras (above era 2..8) */}
                   {index > 0 && (
@@ -434,8 +522,8 @@ export default function HistoryTimeline() {
 
                     {/* ── Column 2: Visual Cluster (Main + 2 Supporting drawings) ─ */}
                     <div className="w-full md:w-1/2 flex justify-center md:justify-start">
-                      {/* Cluster container: asymmetrical, constrained sizes to never overflow */}
-                      <div className="relative w-full max-w-[340px] sm:max-w-[380px] lg:max-w-[420px] h-[280px] sm:h-[320px] flex items-center justify-center">
+                      {/* Cluster container: asymmetrical, constrained sizes to never overflow, pointer-events-none */}
+                      <div className="relative w-full max-w-[340px] sm:max-w-[380px] lg:max-w-[420px] h-[280px] sm:h-[320px] flex items-center justify-center pointer-events-none select-none">
                         {/* 1. Main Drawing (max-width 260px) */}
                         <div
                           className="absolute z-10 w-[210px] sm:w-[240px] lg:w-[260px] reveal-item art-draw-main"

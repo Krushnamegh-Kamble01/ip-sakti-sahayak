@@ -105,7 +105,20 @@ export default async function LandingPage() {
                     </svg>
                   </Link>
                 ) : (
-                  <GoogleSignInButton />
+                  <div className="space-y-2">
+                    <GoogleSignInButton />
+                    <p className="text-xs sm:text-[0.8125rem] text-[var(--color-muted)]">
+                      By continuing you agree to the{" "}
+                      <Link href="/terms" className="underline hover:text-[var(--color-gold)] transition-colors">
+                        Terms of Use
+                      </Link>{" "}
+                      and{" "}
+                      <Link href="/privacy" className="underline hover:text-[var(--color-gold)] transition-colors">
+                        Privacy Policy
+                      </Link>
+                      .
+                    </p>
+                  </div>
                 )}
 
                 <a
@@ -662,7 +675,20 @@ export default async function LandingPage() {
                 </svg>
               </Link>
             ) : (
-              <GoogleSignInButton />
+              <div className="flex flex-col items-center space-y-2">
+                <GoogleSignInButton />
+                <p className="text-xs sm:text-[0.8125rem] text-[var(--color-muted)]">
+                  By continuing you agree to the{" "}
+                  <Link href="/terms" className="underline hover:text-[var(--color-gold)] transition-colors">
+                    Terms of Use
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/privacy" className="underline hover:text-[var(--color-gold)] transition-colors">
+                    Privacy Policy
+                  </Link>
+                  .
+                </p>
+              </div>
             )}
           </div>
         </div>
@@ -673,9 +699,17 @@ export default async function LandingPage() {
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[0.9375rem] text-[var(--color-muted)]">
           <span>© IP-SAKTI Sahayak</span>
           <span>Information, not legal advice.</span>
-          <Link href="/credits" className="hover:text-[var(--color-gold)] transition-colors font-medium">
-            Illustration &amp; Image Credits
-          </Link>
+          <div className="flex items-center gap-4 flex-wrap">
+            <Link href="/privacy" className="hover:text-[var(--color-gold)] transition-colors font-medium">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-[var(--color-gold)] transition-colors font-medium">
+              Terms
+            </Link>
+            <Link href="/credits" className="hover:text-[var(--color-gold)] transition-colors font-medium">
+              Illustration &amp; Image Credits
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

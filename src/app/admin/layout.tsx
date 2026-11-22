@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import TopMenuBar, { type TopMenuBarUser } from "@/components/TopMenuBar";
+import { LEGAL_VERSION } from "@/content/legalConfig";
 
 export default async function AdminLayout({
   children,
@@ -21,6 +22,17 @@ export default async function AdminLayout({
 
   if (!isAdmin) {
     redirect("/app");
+  }
+
+  // The admin account follows the same terms acceptance rule
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("accepted_terms_version")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profile?.accepted_terms_version !== LEGAL_VERSION) {
+    redirect("/app/accept");
   }
 
   const name =

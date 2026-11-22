@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import TopMenuBar, { type TopMenuBarUser } from "@/components/TopMenuBar";
+import { LEGAL_VERSION } from "@/content/legalConfig";
 
 export default async function AppLayout({
   children,
@@ -14,6 +16,36 @@ export default async function AppLayout({
 
   if (!user) {
     redirect("/");
+  }
+
+  const headersList = await headers();
+  const pathname = headersList.get("x-pathname") || "";
+  const isAcceptPage = pathname.startsWith("/app/accept");
+
+  // Fetch the signed-in user's accepted terms version from profiles
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("accepted_terms_version")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const hasAcceptedTerms = profile?.accepted_terms_version === LEGAL_VERSION;
+
+  if (!hasAcceptedTerms && !isAcceptPage) {
+    redirect("/app/accept");
+  }
+
+  if (hasAcceptedTerms && isAcceptPage) {
+    redirect("/app");
+  }
+
+  // On the terms acceptance page, render focused layout without the app TopMenuBar
+  if (isAcceptPage) {
+    return (
+      <div className="min-h-dvh flex flex-col bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans">
+        {children}
+      </div>
+    );
   }
 
   const name =

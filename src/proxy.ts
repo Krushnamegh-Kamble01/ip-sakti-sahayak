@@ -1,8 +1,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { LEGAL_VERSION } from "@/content/legalConfig";
 
 export async function proxy(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", request.nextUrl.pathname);
+
+  let supabaseResponse = NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,7 +24,11 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
-          supabaseResponse = NextResponse.next({ request });
+          supabaseResponse = NextResponse.next({
+            request: {
+              headers: requestHeaders,
+            },
+          });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
           );
@@ -46,6 +58,34 @@ export async function proxy(request: NextRequest) {
     }
     const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     if (!adminEmail || user.email?.trim().toLowerCase() !== adminEmail) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/app";
+      return NextResponse.redirect(url);
+    }
+  }
+
+  // Terms acceptance enforcement for signed-in users on /app and /admin routes
+  if (
+    user &&
+    (request.nextUrl.pathname.startsWith("/app") ||
+      request.nextUrl.pathname.startsWith("/admin"))
+  ) {
+    const isAcceptPage = request.nextUrl.pathname.startsWith("/app/accept");
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("accepted_terms_version")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const hasAcceptedTerms = profile?.accepted_terms_version === LEGAL_VERSION;
+
+    if (!hasAcceptedTerms && !isAcceptPage) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/app/accept";
+      return NextResponse.redirect(url);
+    }
+
+    if (hasAcceptedTerms && isAcceptPage) {
       const url = request.nextUrl.clone();
       url.pathname = "/app";
       return NextResponse.redirect(url);

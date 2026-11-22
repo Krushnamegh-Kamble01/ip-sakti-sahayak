@@ -31,12 +31,22 @@ export default async function AppLayout({
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const isAdmin = Boolean(adminEmail && email.trim().toLowerCase() === adminEmail);
 
+  let openRequestsCount = 0;
+  if (isAdmin) {
+    const { count } = await supabase
+      .from("escalation_requests")
+      .select("*", { count: "exact", head: true })
+      .eq("status", "open");
+    openRequestsCount = count ?? 0;
+  }
+
   const userData: TopMenuBarUser = {
     id: user.id,
     name,
     email,
     avatar,
     isAdmin,
+    openRequestsCount,
   };
 
   return (

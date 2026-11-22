@@ -9,6 +9,7 @@ interface MessageBubbleProps {
   isSaved?: boolean;
   onToggleSave?: (messageId: string) => void;
   isSavingBookmark?: boolean;
+  onOpenFacilitator?: (message: Message) => void;
 }
 
 export default function MessageBubble({
@@ -17,6 +18,7 @@ export default function MessageBubble({
   isSaved = false,
   onToggleSave,
   isSavingBookmark = false,
+  onOpenFacilitator,
 }: MessageBubbleProps) {
   const isUser = message.role === "user";
   const jurisdictionLabel = formatJurisdiction(message.jurisdiction);
@@ -191,9 +193,9 @@ export default function MessageBubble({
           </div>
         )}
 
-        {/* ── Footer Actions: Bookmark Button ──────────────────────────── */}
+        {/* ── Footer Actions: Bookmark & Facilitator Buttons ───────────── */}
         {message.id && !message.id.startsWith("temp-") && (
-          <div className="mt-3 pt-2.5 border-t border-[var(--color-border)]/50 flex items-center justify-between gap-2">
+          <div className="mt-3 pt-2.5 border-t border-[var(--color-border)]/50 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               id={`bookmark-btn-${message.id}`}
@@ -227,6 +229,32 @@ export default function MessageBubble({
               </svg>
               <span>{isSaved ? "Saved" : "Save answer"}</span>
             </button>
+
+            {onOpenFacilitator && (
+              <button
+                type="button"
+                id={`facilitator-btn-${message.id}`}
+                onClick={() => onOpenFacilitator(message)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.8125rem] sm:text-[0.875rem] font-medium text-[var(--color-muted)] hover:text-[var(--color-gold)] hover:bg-[var(--color-surface)] border border-transparent hover:border-[var(--color-border)] transition-colors cursor-pointer"
+                title="Talk to a human facilitator about this answer"
+              >
+                <svg
+                  className="w-4 h-4 text-[var(--color-gold)]"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"
+                  />
+                </svg>
+                <span>Talk to a human facilitator</span>
+              </button>
+            )}
           </div>
         )}
       </div>

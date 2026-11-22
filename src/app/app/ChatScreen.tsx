@@ -10,6 +10,8 @@ import MessageBubble from "@/components/chat/MessageBubble";
 import EmptyChatState from "@/components/chat/EmptyChatState";
 import ChatInput from "@/components/chat/ChatInput";
 import CitationDrawer from "@/components/chat/CitationDrawer";
+import FacilitatorModal from "@/components/FacilitatorModal";
+import type { FacilitatorContextSnapshot } from "@/types/facilitator";
 import { askQuestionAction } from "./actions";
 import { toggleSaveAnswerAction } from "./saved/actions";
 
@@ -212,6 +214,51 @@ export default function ChatScreen({
   // Saved bookmarks state (Set of message IDs)
   const [savedMessageIds, setSavedMessageIds] = useState<Set<string>>(new Set());
   const [savingMessageId, setSavingMessageId] = useState<string | null>(null);
+
+  // Facilitator modal state
+  const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false);
+  const [facilitatorTarget, setFacilitatorTarget] = useState<{
+    chatId?: string | null;
+    messageId?: string | null;
+    context: FacilitatorContextSnapshot;
+  } | null>(null);
+
+  const handleOpenFacilitator = useCallback(
+    (msg: Message) => {
+      // Find preceding user question
+      const msgIdx = messages.findIndex((m) => m.id === msg.id);
+      let questionText = "";
+      if (msgIdx !== -1) {
+        for (let i = msgIdx - 1; i >= 0; i--) {
+          if (messages[i].role === "user") {
+            questionText = messages[i].content;
+            break;
+          }
+        }
+      }
+
+      const citations = (
+        Array.isArray(msg.citations) ? (msg.citations as CitationItem[]) : []
+      ).map((c) => ({
+        citation_label: c.citation_label,
+        section_ref: c.section_ref,
+      }));
+
+      setFacilitatorTarget({
+        chatId: msg.chat_id || activeChatId,
+        messageId: msg.id,
+        context: {
+          question: questionText || "Query in chat",
+          answer: msg.content,
+          jurisdiction:
+            typeof msg.jurisdiction === "string" ? msg.jurisdiction : "india",
+          citations,
+        },
+      });
+      setIsFacilitatorOpen(true);
+    },
+    [messages, activeChatId]
+  );
 
   // Load saved answers for the current user
   useEffect(() => {
@@ -606,6 +653,7 @@ export default function ChatScreen({
                   isSaved={savedMessageIds.has(message.id)}
                   onToggleSave={handleToggleSave}
                   isSavingBookmark={savingMessageId === message.id}
+                  onOpenFacilitator={handleOpenFacilitator}
                 />
               ))}
 
@@ -660,6 +708,18 @@ export default function ChatScreen({
         onClose={() => setIsCitationDrawerOpen(false)}
         jurisdiction={jurisdiction}
       />
+
+      {/* ── Facilitator Guidance Modal / Bottom Sheet ─────────────────── */}
+      {facilitatorTarget && (
+        <FacilitatorModal
+          isOpen={isFacilitatorOpen}
+          onClose={() => setIsFacilitatorOpen(false)}
+          chatId={facilitatorTarget.chatId}
+          messageId={facilitatorTarget.messageId}
+          context={facilitatorTarget.context}
+          userEmail={user.email}
+        />
+      )}
     </div>
   );
 }

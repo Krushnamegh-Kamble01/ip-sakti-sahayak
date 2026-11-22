@@ -16,10 +16,12 @@ import {
 
 interface AdminLibraryViewProps {
   initialDocuments: SourceDocument[];
+  openRequestsCount?: number;
 }
 
 export default function AdminLibraryView({
   initialDocuments,
+  openRequestsCount,
 }: AdminLibraryViewProps) {
   const [documents, setDocuments] = useState<SourceDocument[]>(initialDocuments);
   const [searchQuery, setSearchQuery] = useState("");
@@ -221,6 +223,22 @@ export default function AdminLibraryView({
           </div>
 
           <div className="flex items-center gap-3">
+            <Link
+              href="/admin/requests"
+              id="admin-nav-requests-btn"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] hover:border-[var(--color-gold)] text-[var(--color-ink)] text-[1rem] font-semibold transition-colors duration-150 shadow-2xs cursor-pointer"
+            >
+              <svg className="h-4.5 w-4.5 text-[var(--color-gold)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+              </svg>
+              <span>Requests</span>
+              {typeof openRequestsCount === "number" && openRequestsCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-xs font-bold bg-[var(--color-gold)] text-white">
+                  {openRequestsCount}
+                </span>
+              )}
+            </Link>
+
             <Link
               href="/admin/new"
               id="admin-add-doc-btn"

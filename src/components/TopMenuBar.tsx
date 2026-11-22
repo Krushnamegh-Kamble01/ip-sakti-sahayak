@@ -13,6 +13,7 @@ export interface TopMenuBarUser {
   email: string;
   avatar: string | null;
   isAdmin?: boolean;
+  openRequestsCount?: number;
 }
 
 interface TopMenuBarProps {
@@ -166,6 +167,14 @@ export default function TopMenuBar({ user }: TopMenuBarProps) {
                   />
                 </svg>
                 <span>Admin</span>
+                {typeof user.openRequestsCount === "number" && user.openRequestsCount > 0 && (
+                  <span
+                    id="top-nav-open-requests-badge"
+                    className="ml-1 px-1.5 py-0.2 rounded-full text-[0.6875rem] font-bold bg-[var(--color-gold)] text-white"
+                  >
+                    {user.openRequestsCount}
+                  </span>
+                )}
               </Link>
             )}
 
@@ -222,28 +231,82 @@ export default function TopMenuBar({ user }: TopMenuBarProps) {
                     )}
                   </div>
 
-                  {user.isAdmin && (
-                    <Link
-                      href="/admin"
-                      onClick={() => setIsAvatarMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[0.9375rem] font-medium text-[var(--color-ink)] hover:bg-[var(--color-ivory)] hover:text-[var(--color-gold)] transition-colors"
-                      role="menuitem"
+                  <Link
+                    href="/app/requests"
+                    onClick={() => setIsAvatarMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[0.9375rem] font-medium text-[var(--color-ink)] hover:bg-[var(--color-ivory)] hover:text-[var(--color-gold)] transition-colors"
+                    role="menuitem"
+                  >
+                    <svg
+                      className="w-4 h-4 text-[var(--color-gold)]"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
                     >
-                      <svg
-                        className="w-4 h-4 text-[var(--color-gold)]"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={2}
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"
+                      />
+                    </svg>
+                    <span>My requests</span>
+                  </Link>
+
+                  {user.isAdmin && (
+                    <>
+                      <Link
+                        href="/admin/requests"
+                        onClick={() => setIsAvatarMenuOpen(false)}
+                        className="flex items-center justify-between px-2.5 py-2 rounded-xl text-[0.9375rem] font-medium text-[var(--color-ink)] hover:bg-[var(--color-ivory)] hover:text-[var(--color-gold)] transition-colors"
+                        role="menuitem"
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75"
-                        />
-                      </svg>
-                      <span>Admin Library Console</span>
-                    </Link>
+                        <div className="flex items-center gap-2.5">
+                          <svg
+                            className="w-4 h-4 text-[var(--color-gold)]"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"
+                            />
+                          </svg>
+                          <span>Requests Inbox</span>
+                        </div>
+                        {typeof user.openRequestsCount === "number" &&
+                          user.openRequestsCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full text-xs font-bold bg-[var(--color-gold)] text-white">
+                              {user.openRequestsCount}
+                            </span>
+                          )}
+                      </Link>
+
+                      <Link
+                        href="/admin"
+                        onClick={() => setIsAvatarMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[0.9375rem] font-medium text-[var(--color-ink)] hover:bg-[var(--color-ivory)] hover:text-[var(--color-gold)] transition-colors"
+                        role="menuitem"
+                      >
+                        <svg
+                          className="w-4 h-4 text-[var(--color-gold)]"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75"
+                          />
+                        </svg>
+                        <span>Admin Library Console</span>
+                      </Link>
+                    </>
                   )}
 
                   <div className="pt-1">
@@ -379,20 +442,71 @@ export default function TopMenuBar({ user }: TopMenuBarProps) {
               );
             })}
 
+            {/* My Requests Link in Mobile Drawer */}
+            <Link
+              href="/app/requests"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={`
+                w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-[1rem] font-medium transition-colors
+                ${
+                  pathname === "/app/requests"
+                    ? "bg-[var(--color-ivory)] text-[var(--color-gold)] font-semibold border border-[var(--color-gold)]/40 shadow-2xs"
+                    : "text-[var(--color-ink)] hover:bg-[var(--color-ivory)]"
+                }
+              `}
+              aria-current={pathname === "/app/requests" ? "page" : undefined}
+            >
+              <div className="flex items-center gap-2.5">
+                <svg className="w-5 h-5 text-[var(--color-gold)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                </svg>
+                <span>My requests</span>
+              </div>
+              {pathname === "/app/requests" && (
+                <span className="h-2 w-2 rounded-full bg-[var(--color-gold)]" />
+              )}
+            </Link>
+
             {user.isAdmin && (
-              <div className="pt-3 mt-3 border-t border-[var(--color-border)]/60">
+              <div className="pt-3 mt-3 border-t border-[var(--color-border)]/60 space-y-1.5">
+                <Link
+                  href="/admin/requests"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`
+                    w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-[1rem] font-medium transition-colors
+                    ${
+                      pathname === "/admin/requests"
+                        ? "bg-[var(--color-ivory)] text-[var(--color-gold)] font-semibold border border-[var(--color-gold)]/40 shadow-2xs"
+                        : "text-[var(--color-ink)] hover:bg-[var(--color-ivory)]"
+                    }
+                  `}
+                  aria-current={pathname === "/admin/requests" ? "page" : undefined}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <svg className="w-5 h-5 text-[var(--color-gold)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
+                    </svg>
+                    <span>Requests Inbox</span>
+                  </div>
+                  {typeof user.openRequestsCount === "number" && user.openRequestsCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--color-gold)] text-white">
+                      {user.openRequestsCount}
+                    </span>
+                  )}
+                </Link>
+
                 <Link
                   href="/admin"
                   onClick={() => setIsMobileMenuOpen(false)}
                   className={`
                     w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-[1rem] font-medium transition-colors
                     ${
-                      isAdminActive
+                      pathname === "/admin"
                         ? "bg-[var(--color-ivory)] text-[var(--color-gold)] font-semibold border border-[var(--color-gold)]/40 shadow-2xs"
                         : "text-[var(--color-ink)] hover:bg-[var(--color-ivory)]"
                     }
                   `}
-                  aria-current={isAdminActive ? "page" : undefined}
+                  aria-current={pathname === "/admin" ? "page" : undefined}
                 >
                   <div className="flex items-center gap-2.5">
                     <svg className="w-5 h-5 text-[var(--color-gold)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -400,7 +514,7 @@ export default function TopMenuBar({ user }: TopMenuBarProps) {
                     </svg>
                     <span>Admin Library</span>
                   </div>
-                  {isAdminActive && (
+                  {pathname === "/admin" && (
                     <span className="h-2 w-2 rounded-full bg-[var(--color-gold)]" />
                   )}
                 </Link>

@@ -31,5 +31,16 @@ export default async function NewDocumentPage() {
 
   const existingDocuments = await listDocumentsAction();
 
-  return <AddDocumentForm existingDocuments={existingDocuments} />;
+  const { count } = await supabase
+    .from("escalation_requests")
+    .select("*", { count: "exact", head: true })
+    .eq("status", "open");
+  const openRequestsCount = count ?? 0;
+
+  return (
+    <AddDocumentForm
+      existingDocuments={existingDocuments}
+      openRequestsCount={openRequestsCount}
+    />
+  );
 }

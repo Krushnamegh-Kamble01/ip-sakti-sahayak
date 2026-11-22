@@ -6,6 +6,8 @@ import type { SavedAnswerItem } from "@/types/saved";
 import type { CitationItem } from "@/types/chat";
 import { formatJurisdiction } from "@/types/chat";
 import CitationDrawer from "@/components/chat/CitationDrawer";
+import FacilitatorModal from "@/components/FacilitatorModal";
+import type { FacilitatorContextSnapshot } from "@/types/facilitator";
 import { removeSavedAnswerAction, updateSavedAnswerNoteAction } from "./actions";
 
 interface SavedAnswersViewProps {
@@ -30,6 +32,14 @@ export default function SavedAnswersView({
   // Remove confirmation modal state
   const [confirmRemoveItem, setConfirmRemoveItem] = useState<SavedAnswerItem | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
+
+  // Facilitator modal state
+  const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false);
+  const [facilitatorTarget, setFacilitatorTarget] = useState<{
+    chatId?: string | null;
+    messageId?: string | null;
+    context: FacilitatorContextSnapshot;
+  } | null>(null);
 
   // Filter items by search query
   const filteredItems = savedItems.filter((item) => {
@@ -246,7 +256,47 @@ export default function SavedAnswersView({
                     })()}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFacilitatorTarget({
+                          chatId: item.chat_id,
+                          messageId: item.message_id,
+                          context: {
+                            question: item.question,
+                            answer: item.answer,
+                            jurisdiction:
+                              typeof item.jurisdiction === "string"
+                                ? item.jurisdiction
+                                : "india",
+                            citations: (item.citations || []).map((c) => ({
+                              citation_label: c.citation_label,
+                              section_ref: c.section_ref,
+                            })),
+                          },
+                        });
+                        setIsFacilitatorOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-ivory)] hover:border-[var(--color-gold)] text-[0.875rem] font-semibold text-[var(--color-ink)] hover:text-[var(--color-gold)] transition-colors shadow-2xs cursor-pointer"
+                      title="Talk to a human facilitator about this answer"
+                    >
+                      <svg
+                        className="w-3.5 h-3.5 text-[var(--color-gold)]"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"
+                        />
+                      </svg>
+                      <span>Talk to a facilitator</span>
+                    </button>
+
                     <Link
                       href={`/app?c=${item.chat_id}`}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-ivory)] hover:border-[var(--color-gold)] text-[0.875rem] font-semibold text-[var(--color-ink)] hover:text-[var(--color-gold)] transition-colors shadow-2xs"
@@ -448,6 +498,17 @@ export default function SavedAnswersView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Facilitator Guidance Modal / Bottom Sheet ─────────────────── */}
+      {facilitatorTarget && (
+        <FacilitatorModal
+          isOpen={isFacilitatorOpen}
+          onClose={() => setIsFacilitatorOpen(false)}
+          chatId={facilitatorTarget.chatId}
+          messageId={facilitatorTarget.messageId}
+          context={facilitatorTarget.context}
+        />
       )}
     </div>
   );

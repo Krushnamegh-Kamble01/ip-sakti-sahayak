@@ -35,12 +35,19 @@ export default async function AdminLayout({
     user.user_metadata?.picture ??
     null;
 
+  const { count } = await supabase
+    .from("escalation_requests")
+    .select("*", { count: "exact", head: true })
+    .eq("status", "open");
+  const openRequestsCount = count ?? 0;
+
   const userData: TopMenuBarUser = {
     id: user.id,
     name,
     email,
     avatar,
     isAdmin: true,
+    openRequestsCount,
   };
 
   return (

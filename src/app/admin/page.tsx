@@ -29,5 +29,16 @@ export default async function AdminPage() {
 
   const documents = await listDocumentsAction();
 
-  return <AdminLibraryView initialDocuments={documents} />;
+  const { count } = await supabase
+    .from("escalation_requests")
+    .select("*", { count: "exact", head: true })
+    .eq("status", "open");
+  const openRequestsCount = count ?? 0;
+
+  return (
+    <AdminLibraryView
+      initialDocuments={documents}
+      openRequestsCount={openRequestsCount}
+    />
+  );
 }

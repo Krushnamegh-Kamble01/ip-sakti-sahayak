@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
       // Supabase storage avatars (if ever stored there)
       { protocol: "https", hostname: "*.supabase.co" },
+      // Wikimedia Commons images for Herb Library
+      { protocol: "https", hostname: "upload.wikimedia.org" },
     ],
   },
 };

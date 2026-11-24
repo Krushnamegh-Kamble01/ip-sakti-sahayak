@@ -8,6 +8,7 @@ interface ChatInputProps {
   onSend: () => void;
   isSending: boolean;
   disabled?: boolean;
+  remainingQuestions?: number | null;
 }
 
 export default function ChatInput({
@@ -16,6 +17,7 @@ export default function ChatInput({
   onSend,
   isSending,
   disabled = false,
+  remainingQuestions = null,
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -123,10 +125,25 @@ export default function ChatInput({
           </button>
         </div>
 
-        {/* Permanent disclaimer notice */}
-        <p className="mt-2.5 text-center text-[0.8125rem] text-[var(--color-muted)] tracking-wide select-none">
-          Information, not legal advice.
-        </p>
+        {/* Sub-bar below input: Remaining count & Disclaimer */}
+        <div className="mt-2.5 flex flex-col sm:flex-row items-center justify-between gap-1.5 px-1">
+          {typeof remainingQuestions === "number" ? (
+            <span
+              id="remaining-questions-counter"
+              className="text-[1rem] sm:text-[1.0625rem] text-[var(--color-muted)] font-medium select-none"
+            >
+              {remainingQuestions === 1
+                ? "1 question left today"
+                : `${remainingQuestions} questions left today`}
+            </span>
+          ) : (
+            <span />
+          )}
+
+          <p className="text-center sm:text-right text-[1rem] sm:text-[1.0625rem] text-[var(--color-muted)] tracking-wide select-none">
+            Information, not legal advice.
+          </p>
+        </div>
       </div>
     </footer>
   );

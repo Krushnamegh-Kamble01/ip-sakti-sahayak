@@ -26,6 +26,7 @@ interface ChatScreenProps {
   initialChats?: Chat[];
   initialChatId?: string | null;
   initialPrompt?: string | null;
+  initialRemainingQuestions?: number;
 }
 
 /**
@@ -169,6 +170,7 @@ export default function ChatScreen({
   initialChats = [],
   initialChatId = null,
   initialPrompt = null,
+  initialRemainingQuestions,
 }: ChatScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -178,6 +180,9 @@ export default function ChatScreen({
 
   const [chats, setChats] = useState<Chat[]>(initialChats);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [remainingQuestions, setRemainingQuestions] = useState<number | null>(
+    typeof initialRemainingQuestions === "number" ? initialRemainingQuestions : null
+  );
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction>(() => {
     if (activeChatId) {
       const active = initialChats.find((c) => c.id === activeChatId);
@@ -516,6 +521,10 @@ export default function ChatScreen({
         jurisdiction: safeJurisdiction,
       });
 
+      if (typeof result.remainingQuestions === "number") {
+        setRemainingQuestions(result.remainingQuestions);
+      }
+
       const incoming: Message[] = [];
       if (result.userMessage) incoming.push(result.userMessage);
       if (result.assistantMessage) incoming.push(result.assistantMessage);
@@ -698,6 +707,7 @@ export default function ChatScreen({
           onSend={handleSendMessage}
           isSending={isSending}
           disabled={isSending}
+          remainingQuestions={remainingQuestions}
         />
       </div>
 

@@ -58,20 +58,6 @@ const GEMINI_FLASH_FALLBACK_MODEL = "gemini-3.1-flash-lite-preview";
 const MAX_TOTAL_RETRY_WAIT_MS = 20000;
 
 /**
- * Calculates start of day timestamp (ISO string) in Asia/Kolkata (IST = UTC+5:30).
- */
-function getStartOfDayKolkataISO(): string {
-  const kolkataDateStr = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-
-  return new Date(`${kolkataDateStr}T00:00:00+05:30`).toISOString();
-}
-
-/**
  * Helper to sleep for backoff retries.
  */
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -387,21 +373,19 @@ export async function answerQuestion({
     return { success: false, error: "Please sign in to ask questions." };
   }
 
-  // ── Check Daily Question Limit (Asia/Kolkata calendar day) ──────────────
+  // ── Tamper-proof Daily Question Limit via database counter ─────────────
   const dailyLimit =
     parseInt(process.env.DAILY_QUESTION_LIMIT || "20", 10) || 20;
-  const startOfDayKolkata = getStartOfDayKolkataISO();
 
-  const { count: questionsCount } = await supabase
-    .from("messages")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", user.id)
-    .eq("role", "user")
-    .gte("created_at", startOfDayKolkata);
+  const { data: rpcData, error: rpcError } = await supabase.rpc(
+    "consume_question",
+    { p_limit: dailyLimit }
+  );
 
-  const questionsAskedToday = questionsCount ?? 0;
+  // If the rpc call itself errors, fail closed: show the friendly "busy, try again" message and do not call Gemini.
+  if (rpcError || !rpcData) {
+    console.error("[Chat Server] Error calling consume_question RPC:", rpcError);
 
-  if (questionsAskedToday >= dailyLimit) {
     const { data: userMsg } = await supabase
       .from("messages")
       .insert({
@@ -415,7 +399,56 @@ export async function answerQuestion({
       .select()
       .single();
 
-    const limitNotice = `You have reached your daily question limit of ${dailyLimit} questions for today (Asia/Kolkata day). Please return tomorrow to continue your legal inquiries.`;
+    const { data: assistantMsg } = await supabase
+      .from("messages")
+      .insert({
+        chat_id: chatId,
+        user_id: user.id,
+        role: "assistant",
+        content: MSG_RATE_LIMITED_OR_BUSY,
+        jurisdiction: chosenJurisdiction,
+        confidence: "low",
+        citations: [],
+        created_at: new Date().toISOString(),
+      })
+      .select()
+      .single();
+
+    return {
+      success: true,
+      error: MSG_RATE_LIMITED_OR_BUSY,
+      userMessage: (userMsg as Message) || undefined,
+      assistantMessage: (assistantMsg as Message) || undefined,
+    };
+  }
+
+  const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as {
+    allowed?: boolean;
+    used?: number;
+    remaining?: number;
+  };
+  const allowed = Boolean(row?.allowed);
+  const used = typeof row?.used === "number" ? row.used : Number(row?.used ?? 0);
+  const remaining =
+    typeof row?.remaining === "number"
+      ? row.remaining
+      : Math.max(0, dailyLimit - used);
+
+  if (!allowed) {
+    const { data: userMsg } = await supabase
+      .from("messages")
+      .insert({
+        chat_id: chatId,
+        user_id: user.id,
+        role: "user",
+        content: trimmedQuestion,
+        jurisdiction: chosenJurisdiction,
+        created_at: new Date().toISOString(),
+      })
+      .select()
+      .single();
+
+    const limitNotice = `You have reached your daily question limit of ${dailyLimit} questions for today. Your limit resets at midnight India time. Please return tomorrow to continue your legal inquiries.`;
 
     const { data: assistantMsg } = await supabase
       .from("messages")
@@ -435,6 +468,7 @@ export async function answerQuestion({
     return {
       success: true,
       limitExceeded: true,
+      remainingQuestions: 0,
       userMessage: (userMsg as Message) || undefined,
       assistantMessage: (assistantMsg as Message) || undefined,
     };
@@ -458,6 +492,7 @@ export async function answerQuestion({
     return {
       success: false,
       error: userMsgErr?.message || "Failed to record message.",
+      remainingQuestions: remaining,
     };
   }
 
@@ -496,6 +531,7 @@ export async function answerQuestion({
       success: true,
       userMessage: userMsg as Message,
       assistantMessage: assistantMsg as Message,
+      remainingQuestions: remaining,
     };
   }
 
@@ -542,6 +578,7 @@ export async function answerQuestion({
       error: errorMsg,
       userMessage: userMsg as Message,
       assistantMessage: assistantMsg as Message,
+      remainingQuestions: remaining,
     };
   }
 
@@ -653,6 +690,7 @@ export async function answerQuestion({
       success: true,
       userMessage: userMsg as Message,
       assistantMessage: fallbackAssistantMsg as Message,
+      remainingQuestions: remaining,
     };
   }
 
@@ -769,6 +807,7 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
       error: fallbackText,
       userMessage: userMsg as Message,
       assistantMessage: assistantMsg as Message,
+      remainingQuestions: remaining,
     };
   }
 
@@ -854,6 +893,7 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
       success: false,
       error: "Failed to save assistant answer.",
       userMessage: userMsg as Message,
+      remainingQuestions: remaining,
     };
   }
 
@@ -861,5 +901,6 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
     success: true,
     userMessage: userMsg as Message,
     assistantMessage: savedAssistantMsg as Message,
+    remainingQuestions: remaining,
   };
 }

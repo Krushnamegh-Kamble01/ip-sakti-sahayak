@@ -55,6 +55,27 @@ export default async function AppPage({ searchParams }: AppPageProps) {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const isAdmin = Boolean(adminEmail && email.trim().toLowerCase() === adminEmail);
 
+  // ── Daily Question Limit & Remaining Count for Asia/Kolkata date ────────
+  const kolkataToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const dailyLimit =
+    parseInt(process.env.DAILY_QUESTION_LIMIT || "20", 10) || 20;
+
+  const { data: usageRow } = await supabase
+    .from("daily_usage")
+    .select("count")
+    .eq("user_id", user.id)
+    .eq("day", kolkataToday)
+    .maybeSingle();
+
+  const usedCount = usageRow?.count ?? 0;
+  const initialRemainingQuestions = Math.max(0, dailyLimit - usedCount);
+
   const userData = {
     id: user.id,
     name,
@@ -79,6 +100,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
         initialChats={initialChats}
         initialChatId={initialChatId}
         initialPrompt={initialPrompt}
+        initialRemainingQuestions={initialRemainingQuestions}
       />
     </Suspense>
   );

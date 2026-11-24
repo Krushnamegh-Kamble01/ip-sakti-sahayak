@@ -23,6 +23,7 @@ export interface ClassifyResult {
   citations: CitationItem[];
   confidence: ConfidenceLevel | null;
   limitExceeded?: boolean;
+  remainingQuestions?: number;
   noSourcesFound?: boolean;
   error?: string;
 }
@@ -136,6 +137,7 @@ export async function classifyAndExplainAction({
     citations,
     confidence,
     limitExceeded: answerResult.limitExceeded || false,
+    remainingQuestions: answerResult.remainingQuestions,
     noSourcesFound,
     error: answerResult.error || undefined,
   };

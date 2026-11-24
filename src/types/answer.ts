@@ -39,6 +39,7 @@ export interface AskQuestionResult {
   assistantMessage?: Message;
   error?: string;
   limitExceeded?: boolean;
+  remainingQuestions?: number;
 }
 
 // Re-export common types for convenience in consumers

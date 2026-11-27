@@ -18,6 +18,7 @@ import {
 import {
   MSG_DAILY_QUOTA_EXHAUSTED,
   MSG_RATE_LIMITED_OR_BUSY,
+  MSG_GENERIC_ERROR,
 } from "@/types/answer";
 import type { CitationItem } from "@/types/chat";
 import CitationDrawer from "@/components/chat/CitationDrawer";
@@ -123,7 +124,7 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
           citations: [],
           confidence: null,
           noSourcesFound: false,
-          error: MSG_RATE_LIMITED_OR_BUSY,
+          error: MSG_GENERIC_ERROR,
         });
       } finally {
         setIsLoadingExplanation(false);
@@ -324,6 +325,10 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
                 classificationResult.explanation === MSG_RATE_LIMITED_OR_BUSY ||
                 classificationResult.error === MSG_RATE_LIMITED_OR_BUSY;
 
+              const isGenericError =
+                classificationResult.explanation === MSG_GENERIC_ERROR ||
+                classificationResult.error === MSG_GENERIC_ERROR;
+
               return (
                 <div className="p-6 sm:p-8 rounded-3xl border border-[var(--color-border)] bg-[var(--color-ivory)] space-y-6 shadow-2xs">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)]">
@@ -339,6 +344,7 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
                     {/* Confidence Badge: only shown when answer has at least one citation */}
                     {!isDailyLimit &&
                       !isBusyLimit &&
+                      !isGenericError &&
                       classificationResult.citations &&
                       classificationResult.citations.length > 0 &&
                       classificationResult.confidence && (
@@ -396,6 +402,19 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
                       </div>
                       <p className="text-[1rem] sm:text-[1.0625rem] text-[var(--color-ink)] leading-relaxed font-sans">
                         {MSG_RATE_LIMITED_OR_BUSY}
+                      </p>
+                    </div>
+                  ) : isGenericError ? (
+                    /* Generic Error notice */
+                    <div className="p-5 sm:p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink)] space-y-2">
+                      <div className="flex items-center gap-2.5 text-[var(--color-muted)] font-semibold text-[0.9375rem] uppercase tracking-wider">
+                        <svg className="w-5 h-5 shrink-0 text-[var(--color-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                        </svg>
+                        <span>Notice</span>
+                      </div>
+                      <p className="text-[1rem] sm:text-[1.0625rem] text-[var(--color-ink)] leading-relaxed font-sans">
+                        {MSG_GENERIC_ERROR}
                       </p>
                     </div>
                   ) : (

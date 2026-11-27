@@ -18,6 +18,8 @@ export const MSG_DAILY_QUOTA_EXHAUSTED =
   "Sahayak has reached its daily usage limit. Please try again later today.";
 export const MSG_RATE_LIMITED_OR_BUSY =
   "Sahayak is currently busy, please try again in a minute.";
+export const MSG_GENERIC_ERROR =
+  "Something went wrong. Please try again.";
 
 /**
  * Type of Gemini API failure for status logging and message presentation.

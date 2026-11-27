@@ -14,6 +14,7 @@ import FacilitatorModal from "@/components/FacilitatorModal";
 import type { FacilitatorContextSnapshot } from "@/types/facilitator";
 import { askQuestionAction } from "./actions";
 import { toggleSaveAnswerAction } from "./saved/actions";
+import { MSG_GENERIC_ERROR } from "@/types/answer";
 
 interface ChatScreenProps {
   user: {
@@ -535,7 +536,7 @@ export default function ChatScreen({
           chat_id: currentId,
           user_id: user.id,
           role: "assistant",
-          content: result.error || "Sahayak is currently busy, please try again in a minute.",
+          content: result.error || MSG_GENERIC_ERROR,
           jurisdiction: safeJurisdiction,
           citations: null,
           confidence: null,
@@ -561,7 +562,7 @@ export default function ChatScreen({
         chat_id: activeChatId || "",
         user_id: user.id,
         role: "assistant",
-        content: "Sahayak is currently busy, please try again in a minute.",
+        content: MSG_GENERIC_ERROR,
         jurisdiction: safeJurisdiction,
         citations: null,
         confidence: null,

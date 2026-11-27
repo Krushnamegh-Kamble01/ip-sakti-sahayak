@@ -6,6 +6,7 @@ import {
   MIN_SIMILARITY_THRESHOLD,
   MSG_DAILY_QUOTA_EXHAUSTED,
   MSG_RATE_LIMITED_OR_BUSY,
+  MSG_GENERIC_ERROR,
   type GeminiFailureCase,
   type AskQuestionParams,
   type AskQuestionResult,
@@ -16,6 +17,7 @@ export {
   MIN_SIMILARITY_THRESHOLD,
   MSG_DAILY_QUOTA_EXHAUSTED,
   MSG_RATE_LIMITED_OR_BUSY,
+  MSG_GENERIC_ERROR,
   type GeminiFailureCase,
   type AskQuestionParams,
   type AskQuestionResult,
@@ -46,11 +48,27 @@ function isDailyQuotaExhausted(status: number, responseBodyText?: string): boole
 }
 
 /**
- * Fast, stable Gemini Flash model for rapid structured responses.
- * gemini-3-flash-preview responds in ~1.5-2.5s (fallback: gemini-3.1-flash-lite-preview in ~1s).
+ * Safely extracts the error message from a Gemini error response body without leaking sensitive information.
  */
-const GEMINI_FLASH_MODEL = "gemini-3-flash-preview";
-const GEMINI_FLASH_FALLBACK_MODEL = "gemini-3.1-flash-lite-preview";
+function extractGeminiErrorMessage(status: number, errorBodyText?: string): string {
+  if (!errorBodyText) return `HTTP ${status}`;
+  try {
+    const parsed = JSON.parse(errorBodyText);
+    if (parsed?.error?.message) {
+      return String(parsed.error.message);
+    }
+  } catch {
+    // not JSON
+  }
+  return errorBodyText.slice(0, 300) || `HTTP ${status}`;
+}
+
+/**
+ * Fast, stable Gemini Flash model for rapid structured responses.
+ * gemini-3.1-flash-lite-preview responds in ~1-1.5s (fallback: gemini-3-flash-preview in ~15-20s).
+ */
+const GEMINI_FLASH_MODEL = "gemini-3.1-flash-lite-preview";
+const GEMINI_FLASH_FALLBACK_MODEL = "gemini-3-flash-preview";
 
 /**
  * Total maximum retry waiting budget capped at 20 seconds.
@@ -87,7 +105,8 @@ interface JoinedChunk {
 async function callGeminiApiWithRetry(
   url: string,
   bodyPayload: unknown,
-  timeoutMs = 12000
+  timeoutMs = 12000,
+  maxRetries = 2
 ): Promise<{
   ok: boolean;
   status: number;
@@ -95,14 +114,16 @@ async function callGeminiApiWithRetry(
   errorType?: GeminiFailureCase;
   errorText?: string;
   userMessage?: string;
+  geminiErrorMessage?: string;
 }> {
   let attempt = 0;
   let totalWaitSpent = 0;
   let lastStatus = 0;
+  let lastGeminiErrorMessage = "";
 
-  while (attempt <= 2) {
+  while (attempt <= maxRetries) {
     try {
-      // 12-second abort timeout per request to avoid hanging
+      // Abort timeout per request to avoid hanging
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -133,35 +154,40 @@ async function callGeminiApiWithRetry(
         errorBody = "";
       }
 
+      const geminiErrMsg = extractGeminiErrorMessage(response.status, errorBody);
+      lastGeminiErrorMessage = geminiErrMsg;
+
       // Case 1: 429 and daily quota / per-day limit is exhausted
       if (response.status === 429 && isDailyQuotaExhausted(response.status, errorBody)) {
-        console.warn(`[Gemini API] Status: ${response.status} - Daily quota exhausted`);
         return {
           ok: false,
           status: response.status,
           errorType: "daily_quota_exhausted",
           errorText: MSG_DAILY_QUOTA_EXHAUSTED,
           userMessage: MSG_DAILY_QUOTA_EXHAUSTED,
+          geminiErrorMessage: geminiErrMsg,
         };
       }
 
       // Case 2: Short-term rate limit (429 without daily limit) or 503
       if (response.status === 429 || response.status === 503) {
-        attempt++;
-        const backoff = attempt * 1000;
-        if (totalWaitSpent + backoff <= MAX_TOTAL_RETRY_WAIT_MS && attempt <= 2) {
-          totalWaitSpent += backoff;
-          await delay(backoff);
-          continue;
+        if (attempt < maxRetries) {
+          attempt++;
+          const backoff = attempt * 1000;
+          if (totalWaitSpent + backoff <= MAX_TOTAL_RETRY_WAIT_MS) {
+            totalWaitSpent += backoff;
+            await delay(backoff);
+            continue;
+          }
         }
 
-        console.warn(`[Gemini API] Status: ${response.status} - Short-term rate limit / busy`);
         return {
           ok: false,
           status: response.status,
           errorType: "rate_limited_or_busy",
           errorText: MSG_RATE_LIMITED_OR_BUSY,
           userMessage: MSG_RATE_LIMITED_OR_BUSY,
+          geminiErrorMessage: geminiErrMsg,
         };
       }
 
@@ -169,33 +195,47 @@ async function callGeminiApiWithRetry(
         ok: false,
         status: response.status,
         errorType: "other",
-        errorText: `Gemini API returned status ${response.status}`,
+        errorText: geminiErrMsg,
+        geminiErrorMessage: geminiErrMsg,
       };
-    } catch {
-      attempt++;
-      const backoff = attempt * 1000;
-      if (totalWaitSpent + backoff <= MAX_TOTAL_RETRY_WAIT_MS && attempt <= 2) {
-        totalWaitSpent += backoff;
-        await delay(backoff);
-        continue;
+    } catch (err: any) {
+      const isAbort = err?.name === "AbortError";
+      const networkErrMsg = isAbort
+        ? `Request timed out after ${timeoutMs}ms`
+        : err instanceof Error
+        ? err.message
+        : "Network connectivity error";
+      lastGeminiErrorMessage = networkErrMsg;
+
+      // Fail immediately on abort/timeout or network error; retries are restricted strictly to HTTP 429 & 503
+      if (isAbort) {
+        return {
+          ok: false,
+          status: 408,
+          errorType: "other",
+          errorText: networkErrMsg,
+          geminiErrorMessage: networkErrMsg,
+        };
       }
+
       return {
         ok: false,
-        status: 0,
+        status: lastStatus || 0,
         errorType: "other",
-        errorText: "Network connectivity or request timeout",
+        errorText: networkErrMsg,
+        geminiErrorMessage: networkErrMsg,
       };
     }
   }
 
   if (lastStatus === 429 || lastStatus === 503) {
-    console.warn(`[Gemini API] Status: ${lastStatus} - Short-term rate limit / busy`);
     return {
       ok: false,
       status: lastStatus,
       errorType: "rate_limited_or_busy",
       errorText: MSG_RATE_LIMITED_OR_BUSY,
       userMessage: MSG_RATE_LIMITED_OR_BUSY,
+      geminiErrorMessage: lastGeminiErrorMessage || `HTTP ${lastStatus}`,
     };
   }
 
@@ -203,7 +243,8 @@ async function callGeminiApiWithRetry(
     ok: false,
     status: lastStatus,
     errorType: "other",
-    errorText: "Retry budget exceeded",
+    errorText: lastGeminiErrorMessage || "Retry budget exceeded",
+    geminiErrorMessage: lastGeminiErrorMessage || "Retry budget exceeded",
   };
 }
 
@@ -274,44 +315,56 @@ async function getQueryEmbedding(
   apiKey: string
 ): Promise<{
   ok: boolean;
+  status: number;
   embedding?: number[];
   errorType?: GeminiFailureCase;
   errorMessage?: string;
+  geminiErrorMessage?: string;
 }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
-  const res = await callGeminiApiWithRetry(url, {
-    model: "models/gemini-embedding-001",
-    content: {
-      parts: [{ text: query }],
+  const res = await callGeminiApiWithRetry(
+    url,
+    {
+      model: "models/gemini-embedding-001",
+      content: {
+        parts: [{ text: query }],
+      },
+      taskType: "RETRIEVAL_QUERY",
+      outputDimensionality: 768,
     },
-    taskType: "RETRIEVAL_QUERY",
-    outputDimensionality: 768,
-  }, 10000);
+    10000
+  );
 
   if (res.ok && res.data?.embedding?.values) {
-    return { ok: true, embedding: res.data.embedding.values };
+    return { ok: true, status: res.status, embedding: res.data.embedding.values };
   }
 
   if (res.errorType === "daily_quota_exhausted") {
     return {
       ok: false,
+      status: res.status,
       errorType: "daily_quota_exhausted",
       errorMessage: MSG_DAILY_QUOTA_EXHAUSTED,
+      geminiErrorMessage: res.geminiErrorMessage,
     };
   }
 
   if (res.errorType === "rate_limited_or_busy" || res.status === 429 || res.status === 503) {
     return {
       ok: false,
+      status: res.status,
       errorType: "rate_limited_or_busy",
       errorMessage: MSG_RATE_LIMITED_OR_BUSY,
+      geminiErrorMessage: res.geminiErrorMessage,
     };
   }
 
   return {
     ok: false,
+    status: res.status,
     errorType: "other",
-    errorMessage: "Unable to search statutory sources at this time. Please try again shortly.",
+    errorMessage: MSG_GENERIC_ERROR,
+    geminiErrorMessage: res.geminiErrorMessage,
   };
 }
 
@@ -382,7 +435,7 @@ export async function answerQuestion({
     { p_limit: dailyLimit }
   );
 
-  // If the rpc call itself errors, fail closed: show the friendly "busy, try again" message and do not call Gemini.
+  // If the rpc call itself errors, fail closed: show generic error message and do not call Gemini.
   if (rpcError || !rpcData) {
     console.error("[Chat Server] Error calling consume_question RPC:", rpcError);
 
@@ -405,7 +458,7 @@ export async function answerQuestion({
         chat_id: chatId,
         user_id: user.id,
         role: "assistant",
-        content: MSG_RATE_LIMITED_OR_BUSY,
+        content: MSG_GENERIC_ERROR,
         jurisdiction: chosenJurisdiction,
         confidence: "low",
         citations: [],
@@ -416,7 +469,7 @@ export async function answerQuestion({
 
     return {
       success: true,
-      error: MSG_RATE_LIMITED_OR_BUSY,
+      error: MSG_GENERIC_ERROR,
       userMessage: (userMsg as Message) || undefined,
       assistantMessage: (assistantMsg as Message) || undefined,
     };
@@ -547,16 +600,24 @@ export async function answerQuestion({
     );
   }
 
+  const embeddingStart = Date.now();
   const embeddingResult = await getQueryEmbedding(searchTargetQuery, apiKey);
+  const embeddingDurationMs = Date.now() - embeddingStart;
 
   if (!embeddingResult.ok || !embeddingResult.embedding) {
+    const durationMs = Date.now() - embeddingStart;
+    console.error(
+      `[Ask Sahayak Failure] Step: embedding | Status: ${embeddingResult.status} | Duration: ${durationMs}ms | Gemini Error: ${embeddingResult.geminiErrorMessage || embeddingResult.errorMessage || "Unknown error"}`
+    );
+
     const errorMsg =
-      embeddingResult.errorMessage ||
-      (embeddingResult.errorType === "daily_quota_exhausted"
+      embeddingResult.errorType === "daily_quota_exhausted"
         ? MSG_DAILY_QUOTA_EXHAUSTED
-        : embeddingResult.errorType === "rate_limited_or_busy"
+        : embeddingResult.errorType === "rate_limited_or_busy" ||
+          embeddingResult.status === 429 ||
+          embeddingResult.status === 503
         ? MSG_RATE_LIMITED_OR_BUSY
-        : "Unable to search statutory sources at this time. Please try again shortly.");
+        : MSG_GENERIC_ERROR;
 
     const { data: assistantMsg } = await supabase
       .from("messages")
@@ -583,14 +644,45 @@ export async function answerQuestion({
   }
 
   // ── Step 4: Call database function match_chunks and join documents ───────
-  const { data: rawChunks } = await supabase.rpc(
+  const retrievalStart = Date.now();
+  const { data: rawChunks, error: matchRpcError } = await supabase.rpc(
     "match_chunks",
     {
       query_embedding: embeddingResult.embedding,
-      match_count: 8,
+      match_count: 5,
       filter_jurisdiction: chosenJurisdiction,
     }
   );
+
+  if (matchRpcError) {
+    const durationMs = Date.now() - retrievalStart;
+    console.error(
+      `[Ask Sahayak Failure] Step: retrieval | Status: 500 | Duration: ${durationMs}ms | Gemini Error: ${matchRpcError.message}`
+    );
+
+    const { data: assistantMsg } = await supabase
+      .from("messages")
+      .insert({
+        chat_id: chatId,
+        user_id: user.id,
+        role: "assistant",
+        content: MSG_GENERIC_ERROR,
+        jurisdiction: chosenJurisdiction,
+        confidence: "low",
+        citations: [],
+        created_at: new Date().toISOString(),
+      })
+      .select()
+      .single();
+
+    return {
+      success: true,
+      error: MSG_GENERIC_ERROR,
+      userMessage: userMsg as Message,
+      assistantMessage: assistantMsg as Message,
+      remainingQuestions: remaining,
+    };
+  }
 
   const chunkList: any[] = Array.isArray(rawChunks) ? rawChunks : [];
 
@@ -637,6 +729,8 @@ export async function answerQuestion({
       status: doc?.status || "active",
     };
   });
+
+  const retrievalDurationMs = Date.now() - retrievalStart;
 
   // ── Step 5: Check similarity threshold ──────────────────────────────────
   const topSimilarity =
@@ -695,13 +789,18 @@ export async function answerQuestion({
   }
 
   // ── Step 6: Call latest stable Gemini Flash model ────────────────────────
+  const MAX_PROMPT_CHUNK_LENGTH = 1200;
   const passagesText = joinedChunks
     .map((c, idx) => {
+      const trimmedContent =
+        c.content.length > MAX_PROMPT_CHUNK_LENGTH
+          ? c.content.slice(0, MAX_PROMPT_CHUNK_LENGTH) + "..."
+          : c.content;
       return `[Passage ${idx + 1}]
 Citation: ${c.citation_label}${c.section_ref ? `, ${c.section_ref}` : ""}
 Document Title: ${c.title}
 Text:
-${c.content}`;
+${trimmedContent}`;
     })
     .join("\n\n---\n\n");
 
@@ -733,50 +832,91 @@ ${trimmedQuestion}
 
 Provide your structured JSON response with "answer" and "cited_passages".`;
 
-  let flashModelToUse = GEMINI_FLASH_MODEL;
-  let genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${flashModelToUse}:generateContent?key=${apiKey}`;
+  const generationStart = Date.now();
+  let modelUsed = GEMINI_FLASH_MODEL;
+  let genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelUsed}:generateContent?key=${apiKey}`;
 
-  let genResult = await callGeminiApiWithRetry(genUrl, {
-    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-    systemInstruction: { parts: [{ text: systemInstruction }] },
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          answer: { type: "STRING" },
-          cited_passages: {
-            type: "ARRAY",
-            items: { type: "INTEGER" },
-          },
-        },
-        required: ["answer", "cited_passages"],
-      },
-    },
-  }, 12000);
-
-  // If primary model failed with 404 or unsupported (and not rate limited or daily quota), fallback to secondary
-  if (
-    !genResult.ok &&
-    genResult.errorType !== "daily_quota_exhausted" &&
-    genResult.errorType !== "rate_limited_or_busy" &&
-    (genResult.status === 404 || genResult.status === 0)
-  ) {
-    flashModelToUse = GEMINI_FLASH_FALLBACK_MODEL;
-    genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${flashModelToUse}:generateContent?key=${apiKey}`;
-    genResult = await callGeminiApiWithRetry(genUrl, {
+  let genResult = await callGeminiApiWithRetry(
+    genUrl,
+    {
       contents: [{ role: "user", parts: [{ text: userPrompt }] }],
       systemInstruction: { parts: [{ text: systemInstruction }] },
       generationConfig: {
         temperature: 0.2,
         responseMimeType: "application/json",
+        thinkingConfig: {
+          thinkingLevel: "minimal",
+        },
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            answer: { type: "STRING" },
+            cited_passages: {
+              type: "ARRAY",
+              items: { type: "INTEGER" },
+            },
+          },
+          required: ["answer", "cited_passages"],
+        },
       },
-    }, 12000);
+    },
+    25000,
+    0
+  );
+
+  // If primary model failed with 404, 408 (timeout), 429 or 503, fallback to secondary model (one attempt, no retry loops)
+  if (
+    !genResult.ok &&
+    genResult.errorType !== "daily_quota_exhausted" &&
+    (genResult.status === 404 ||
+      genResult.status === 408 ||
+      genResult.status === 429 ||
+      genResult.status === 503 ||
+      genResult.status === 0)
+  ) {
+    const fallbackModel = GEMINI_FLASH_FALLBACK_MODEL;
+    genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${fallbackModel}:generateContent?key=${apiKey}`;
+    genResult = await callGeminiApiWithRetry(
+      genUrl,
+      {
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          thinkingConfig: {
+            thinkingLevel: "minimal",
+          },
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              answer: { type: "STRING" },
+              cited_passages: {
+                type: "ARRAY",
+                items: { type: "INTEGER" },
+              },
+            },
+            required: ["answer", "cited_passages"],
+          },
+        },
+      },
+      25000,
+      0
+    );
+    if (genResult.ok) {
+      modelUsed = fallbackModel;
+    }
   }
 
+  const generationDurationMs = Date.now() - generationStart;
+
   if (!genResult.ok) {
-    let fallbackText = "Unable to generate an answer at this moment. Please try asking again shortly.";
+    const durationMs = Date.now() - generationStart;
+    console.error(
+      `[Ask Sahayak Failure] Step: generation | Status: ${genResult.status} | Duration: ${durationMs}ms | Gemini Error: ${genResult.geminiErrorMessage || genResult.errorText || "Unknown error"}`
+    );
+
+    let fallbackText = MSG_GENERIC_ERROR;
     if (genResult.errorType === "daily_quota_exhausted") {
       fallbackText = MSG_DAILY_QUOTA_EXHAUSTED;
     } else if (
@@ -896,6 +1036,10 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
       remainingQuestions: remaining,
     };
   }
+
+  console.log(
+    `[Ask Sahayak Timing] model: ${modelUsed} | embedding ${embeddingDurationMs}ms | retrieval ${retrievalDurationMs}ms | generation ${generationDurationMs}ms`
+  );
 
   return {
     success: true,

@@ -16,28 +16,28 @@
 
 ---
 
-**IP-SAKTI Sahayak** is a source-cited legal and regulatory intelligence assistant built for practitioners, innovators, startups, and researchers working with Ayurveda, Siddha, Unani, and traditional knowledge. It provides direct, verified statutory answers grounded strictly in official legislative texts and regulatory guidelines. Every substantive response references the exact section or rule, keeping Indian and International legal frameworks strictly separate.
+**IP-SAKTI Sahayak** is a source-cited legal and regulatory assistant built for Ayurveda practitioners, startups, researchers, and growers working with traditional knowledge. It answers questions in plain language using only official statutory texts and regulatory guidelines, naming the exact section or rule while keeping Indian and International legal frameworks strictly separate.
 
 ---
 
 ## ⚠️ The Problem
 
-Ayurvedic products and formulations exist at the crossroads of several complex, overlapping legal frameworks:
-- **Patents & Prior Art:** Patentability exclusions under Indian Patents Act Section 3(p) and traditional knowledge documentation.
-- **Biodiversity & ABS:** Access and Benefit Sharing (ABS) compliance and mandatory State Biodiversity Board approvals under the Biological Diversity Act, 2002.
+Ayurvedic products and formulations sit at the intersection of several overlapping legal frameworks:
+- **Patents & Prior Art:** Patentability exclusions for traditional knowledge under Indian Patents Act Section 3(p).
+- **Biodiversity & ABS:** Access and Benefit Sharing (ABS) compliance and State Biodiversity Board approvals under the Biological Diversity Act, 2002.
 - **Drug vs. Food Classification:** Boundaries between AYUSH drug licensing (Drugs and Cosmetics Act, 1940 / Rules 1945) and FSSAI Ayush Aahar food regulations.
 - **Commercial IP:** Geographical Indications (GI), trade marks, copyright, and industrial designs.
 
-Because navigating these intersecting rules is difficult, practitioners, startups, and botanical growers often struggle with regulatory compliance, while classical traditional knowledge remains vulnerable to biopiracy and unauthorized patenting abroad.
+Navigating these rules is difficult for practitioners and small businesses, while classical traditional knowledge remains vulnerable to unauthorized patenting.
 
 ---
 
 ## 🎯 Our Mission
 
-1. **Plain Answers from Actual Acts:** Provide clear, plain-language answers directly derived from the verbatim text of published Acts, notifications, and rules.
-2. **Name the Section:** Every factual claim must be backed by a named statutory provision and accompanied by verbatim citation excerpts.
-3. **Keep Jurisdictions Apart:** Prevent regulatory confusion by strictly isolating Indian domestic law from International frameworks (PCT, EPO, USPTO, Nagoya Protocol).
-4. **Clear Refusal When No Source Exists:** Maintain rigorous factual fidelity by explicitly stating when an inquiry cannot be answered from the indexed statutory documents, rather than guessing or interpolating.
+1. **Plain Answers from Actual Acts:** Provide clear, plain-language answers grounded directly in published Acts, notifications, and rules.
+2. **Name the Section:** Back every factual claim with a named statutory provision and a clickable excerpt from the source text.
+3. **Keep Jurisdictions Apart:** Isolate Indian domestic law from International frameworks (PCT, EPO, USPTO, Nagoya Protocol).
+4. **Clear Refusal When No Source Exists:** State clearly when no indexed source covers a question, instead of guessing.
 
 ---
 
@@ -46,11 +46,11 @@ Because navigating these intersecting rules is difficult, practitioners, startup
 ```mermaid
 flowchart TD
     User["User"] --> NextApp["Next.js App (App Router)"]
-    NextApp --> Auth["Google Sign-in via Supabase Auth"]
+    NextApp --> Auth["Google Sign-in & Consent Gate"]
     NextApp --> Chat["Ask Sahayak Chat"]
     NextApp --> Classify["Classify My Product"]
-    NextApp --> Content["Source Library, Saved Answers, IP Basics, History"]
-    NextApp --> Admin["Admin Document Upload (Chunking & Embeddings)"]
+    NextApp --> Content["Sources, Saved, Herbs, Registries, IP Basics, History, Requests"]
+    NextApp --> Admin["Admin Console (Documents & Escalation Requests)"]
 
     Admin -->|"Generate Embeddings"| Gemini["Gemini API (Embeddings & Answers)"]
     Admin -->|"Store Chunks & Vectors"| Postgres[("Supabase Postgres with pgvector")]
@@ -67,18 +67,19 @@ flowchart TD
 
 ## ✨ Key Features
 
-- **Cited Answers with Confidence Labels:** Substantive answers include clickable citation chips that open official section titles and passages. Confidence labels (**High**, **Medium**, or **Low**) are shown exclusively on answers with at least one verified citation; refusal and limit notices never display a confidence label.
-- **Dual-Jurisdiction Isolation:** A persistent India / International toggle ensures questions are answered solely against the chosen jurisdiction's legal corpus, with every answer tagged accordingly.
-- **Classify My Product:** A deterministic regulatory decision tree that walks users through questions regarding classical formulation status, ingredients, and claims, culminating in a classification outcome paired with a source-cited legal explanation.
-- **Source Library:** An indexed digital archive of official statutory Acts, gazette notifications, and rules available for in-app reading and review.
-- **Saved Answers:** A personal research repository where users can bookmark important answers, review associated statutory citations, and maintain private formulation notes.
-- **IP Basics & Glossary:** Structured introductory guides covering patentability, Section 3(p), the Traditional Knowledge Digital Library (TKDL), trademarks, and trade secrets, alongside a searchable legal glossary.
-- **History of Ayurveda:** An 8-era interactive chronological overview detailing the evolution of Ayurveda from the Vedic Samhitas, medieval commentaries, and colonial marginalization to the Chopra Committee, post-independence formalization, and modern IP protection.
-- **Admin Document Library:** An administrative console for uploading official PDF Acts with automated, section-aware chunking, layout-aware extraction diagnostics, and chunk inspection.
-- **Preview Before Saving & Version Archiving:** Admins can preview extracted chunks, review quality diagnostics (such as arrangement-of-sections verification), archive older versions, and edit document metadata.
-- **Trash with 30-Day Recovery:** Soft-delete safeguard for administrative documents, allowing full restoration within a 30-day window before permanent purging.
-- **Daily Question Limits:** Client- and session-level usage rate limiting to promote balanced API usage and prevent service abuse.
-- **Light & Dark Theme:** Responsive, accessible design with customized theme variables reflecting classical Indian aesthetics in both daylight and dark modes.
+- **Cited Answers with Confidence Labels:** Answers include clickable citation chips that open the exact statutory section and full passage text. Confidence labels (**High**, **Medium**, or **Low**) appear only on answers with at least one verified citation.
+- **Dual-Jurisdiction Isolation:** A persistent **India / International** toggle keeps each question and answer strictly within the selected legal corpus.
+- **Classify My Product:** A guided decision tree that helps classify a product (e.g., classical vs. proprietary formulation, food, cosmetic, or borderline case) and provides a source-cited statutory explanation.
+- **Human-Facilitator Escalation:** Users can submit borderline or complex product questions to a human facilitator and track their status under **My Requests**, while admins review and respond via the admin requests queue.
+- **Source Library & Reader:** Browse and read indexed official Acts, gazette notifications, and regulatory rules.
+- **Herb Library:** Explore medicinal herbs with classical references and regulatory/ABS details.
+- **Registries & IP Basics:** Access an official registries directory alongside plain-language IP guides and a searchable legal glossary.
+- **Saved Answers:** Bookmark useful answers with their citations and add personal research notes.
+- **History of Ayurveda:** An 8-era illustrated timeline tracing Ayurveda from the Vedic Samhitas to modern traditional knowledge IP protection.
+- **Privacy, Terms & Consent Gate:** Public Privacy Policy (`/privacy`) and Terms of Use (`/terms`) pages, plus a one-time acceptance step (`/app/accept`) for signed-in users.
+- **Admin Document Library:** Upload official PDFs, run section-aware chunking with a preview-before-saving step, inspect chunks, archive older versions, and soft-delete or restore documents.
+- **Tamper-Proof Daily Question Limit:** A server-side database counter (`daily_usage` table and `consume_question` function) limits questions per user per day and resets at midnight India time (IST).
+- **Light & Dark Theme & Trash:** Responsive interface across desktop and mobile screens, plus a **Trash** view for recovering soft-deleted chats.
 
 ---
 
@@ -86,18 +87,18 @@ flowchart TD
 
 ### Frontend
 - **Framework:** [Next.js 16](https://nextjs.org/) (App Router, React Server Components, Server Actions)
-- **Language:** [TypeScript](https://www.typescriptlang.org/) (strict type checking across all components and actions)
-- **Styling:** [Tailwind CSS](https://tailwindcss.com/) with responsive typography and theme variables
+- **Language:** [TypeScript](https://www.typescriptlang.org/)
+- **Styling:** [Tailwind CSS](https://tailwindcss.com/) with responsive typography and light/dark theme variables
 
 ### Backend & Data
-- **Database:** [Supabase](https://supabase.com/) (PostgreSQL with `pgvector` extension for vector similarity search)
-- **Authentication:** Supabase Auth with Google OAuth provider
-- **Access Control:** PostgreSQL Row Level Security (RLS) policies
+- **Database:** [Supabase](https://supabase.com/) (PostgreSQL with the `pgvector` extension for vector search)
+- **Authentication:** Supabase Auth with Google OAuth
+- **Access Control:** PostgreSQL Row Level Security (RLS) policies on all tables
 
 ### AI & Retrieval
-- **Embeddings:** Google Gemini API (`text-embedding-004`) for high-dimensional semantic chunk retrieval
-- **Reasoning:** Google Gemini API for grounded generation strictly constrained to retrieved statutory passages
-- **Guardrails:** Refusal logic when vector proximity is insufficient, avoiding hallucination
+- **Embeddings:** Google Gemini API (`gemini-embedding-001`, 768 dimensions)
+- **Answer Generation:** Google Gemini API using `gemini-3.1-flash-lite-preview` as the primary model and `gemini-3-flash-preview` as the automatic fallback model (both configured with minimal thinking for fast, plain-language responses)
+- **Guardrails:** Similarity threshold check (`0.55`) and strict grounding to retrieved statutory passages
 
 ### Deployment & Tooling
 - **Hosting:** [Vercel](https://vercel.com/)
@@ -110,97 +111,110 @@ flowchart TD
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) (v18.17+ or v20+)
-- [npm](https://www.npmjs.com/) (or compatible package manager)
-- A [Supabase](https://supabase.com/) project
+- [npm](https://www.npmjs.com/)
+- A [Supabase](https://supabase.com/) project with Google OAuth enabled
 - A [Google Gemini API Key](https://ai.google.dev/)
-- A Google Cloud OAuth Client (configured in the Supabase Authentication dashboard)
 
-### Installation
+### Step 1: Clone and Install
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/<your-username>/ip-sakti-sahayak.git
-   cd ip-sakti-sahayak
-   ```
+```bash
+git clone https://github.com/<your-username>/ip-sakti-sahayak.git
+cd ip-sakti-sahayak
+npm install
+```
 
-2. **Install project dependencies:**
-   ```bash
-   npm install
-   ```
+### Step 2: Configure Environment Variables
 
-### Environment Setup
+Copy `.env.example` to `.env.local` (never commit `.env.local`):
 
-Copy `.env.example` to create your local `.env.local` file:
 ```bash
 cp .env.example .env.local
 ```
 
-Open `.env.local` and define the required values (leave no values in `.env.example` and never commit `.env.local` to version control):
-```env
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-GEMINI_API_KEY=
-ADMIN_EMAIL=
-DAILY_QUESTION_LIMIT=
+Fill in the variables in `.env.local`:
+
+| Variable | Purpose |
+| :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL used by browser and server clients. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Your Supabase public anonymous key for authenticated session access. |
+| `GEMINI_API_KEY` | Server-side Google Gemini API key for embeddings and answer generation. |
+| `ADMIN_EMAIL` | Email address granted access to the `/admin` console. |
+| `DAILY_QUESTION_LIMIT` | Maximum questions allowed per user per day (optional; defaults to `20`). |
+
+### Step 3: Database Setup
+
+> **Note:** SQL schema setup scripts are not yet included in this repository. Every table in your Supabase PostgreSQL database must have **Row Level Security (RLS)** policies enabled and configured appropriately.
+
+Enable the `pgvector` extension in your Supabase SQL Editor:
+```sql
+create extension if not exists vector;
 ```
 
-### Database Setup
+Ensure the following **11 tables** and **2 functions** exist in your Supabase database:
 
-1. Open your Supabase project's SQL Editor.
-2. Enable the PostgreSQL `pgvector` extension:
-   ```sql
-   create extension if not exists vector;
-   ```
-3. Apply your database tables and RLS policies for documents, document chunks, chats, messages, and saved answers. *(Note: The unified SQL schema migration script is being prepared for inclusion in the repository).*
+#### Tables
+- **`profiles`**: Stores signed-in user profile details and accepted Terms/Privacy version timestamps.
+- **`documents`**: Stores metadata, jurisdiction, version, and status (active, archived, deleted) for indexed legal documents.
+- **`document_chunks`**: Stores section-split text chunks and 768-dimensional vector embeddings linked to `documents`.
+- **`chats`**: Stores user conversation threads, titles, jurisdiction tags, and soft-delete status.
+- **`messages`**: Stores user questions and assistant answers along with citations and confidence levels.
+- **`saved_answers`**: Stores answers bookmarked by users along with their personal research notes.
+- **`daily_usage`**: Tracks each user's daily question count by India Standard Time (`Asia/Kolkata`) date.
+- **`classifications`**: Records completed Classify My Product decision-tree pathways and outcomes.
+- **`escalation_requests`**: Stores user requests for human-facilitator review and admin responses.
+- **`herbs`**: Stores medicinal herb profiles, classical references, and regulatory/ABS information.
+- **`glossary_terms`**: Stores IP and regulatory glossary terms and definitions shown in IP Basics.
 
-### Run Locally
+#### Functions (RPCs)
+- **`match_chunks`**: Performs `pgvector` similarity search over `document_chunks` filtered by jurisdiction.
+- **`consume_question`**: Atomically checks and increments a user's daily question count in `daily_usage`, returning whether the request is allowed.
 
-Start the local development server:
+### Step 4: Run Locally
+
+Start the development server:
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your web browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
 ## 📁 Project Structure
 
-```
+```text
 ip-sakti-sahayak/
 ├── public/                     # Static icons, vector graphics, and landing assets
 ├── src/
-│   ├── app/                    # Next.js App Router endpoints, pages, and server actions
-│   │   ├── admin/              # Admin console for document ingestion and chunk monitoring
-│   │   │   └── new/            # PDF upload, section extraction diagnostics, and preview
-│   │   ├── app/                # Main authenticated application workspace
+│   ├── proxy.ts                # Request proxy handling auth sessions and admin/consent routing
+│   ├── app/                    # Next.js App Router pages and server actions
+│   │   ├── admin/              # Admin console for document library and management
+│   │   │   ├── new/            # PDF upload, section-aware chunking preview, and embedding
+│   │   │   └── requests/       # Admin queue for human-facilitator escalation requests
+│   │   ├── app/                # Authenticated application workspace
+│   │   │   ├── accept/         # One-time Terms of Use and Privacy Policy acceptance page
 │   │   │   ├── classify/       # Classify My Product interactive decision tree
-│   │   │   ├── herbs/          # Herb regulatory reference view
+│   │   │   ├── herbs/          # Herb Library list and detail pages
 │   │   │   ├── history/        # 8-era History of Ayurveda & traditional knowledge IP
-│   │   │   ├── ip-basics/      # IP fundamentals & searchable regulatory glossary
+│   │   │   ├── ip-basics/      # IP fundamentals & searchable legal glossary
+│   │   │   ├── registries/     # Official IP and regulatory registries directory
+│   │   │   ├── requests/       # User view for submitted facilitator escalation requests
 │   │   │   ├── saved/          # Bookmarked answers and research notes
-│   │   │   ├── sources/        # Source library of official statutory Acts
-│   │   │   ├── trash/          # Admin soft-deleted document recovery (30-day retention)
+│   │   │   ├── sources/        # Source Library of official Acts and document reader
+│   │   │   ├── trash/          # User recovery view for soft-deleted chats
 │   │   │   └── ChatScreen.tsx  # Dual-jurisdiction chat workspace with citation drawer
-│   │   ├── auth/               # Google OAuth authentication routes and callback handlers
+│   │   ├── auth/               # Google OAuth callback handler
 │   │   ├── credits/            # Attribution and credits page
-│   │   ├── layout.tsx          # Root HTML layout and theme script
-│   │   └── page.tsx            # Public landing page with bespoke hero illustrations
-│   ├── components/             # Modular React UI components
-│   │   ├── chat/               # MessageBubble, CitationDrawer, ChatInput, and jurisdiction controls
-│   │   └── landing/            # Landing page sections, feature cards, and graphics
-│   ├── content/                # Static informational datasets and bespoke art
-│   │   ├── history.ts          # Historical timeline text and metadata
-│   │   ├── historyArt/         # Custom inline SVG illustrations for historical eras
-│   │   └── ipBasics.ts         # IP fundamentals articles and glossary dictionary
-│   ├── lib/                    # Shared utility libraries and backend integrations
-│   │   ├── ai/                 # Gemini API client, embedding logic, and prompt schemas
-│   │   ├── supabase/           # Browser, server, and administrative Supabase clients
-│   │   ├── chunker.ts          # Section-aware legal text chunking and heading parser
-│   │   ├── classificationTree.ts # Regulatory decision tree logic and category mappings
-│   │   └── sectionSort.ts      # Alphanumeric sorting for statutory sections (e.g., 3, 3A, 4)
-│   └── types/                  # TypeScript interface declarations (chat, saved, sources)
-├── .env.example                # Template defining required environment variable names
+│   │   ├── privacy/            # Public Privacy Policy page
+│   │   ├── terms/              # Public Terms of Use page
+│   │   ├── layout.tsx          # Root HTML layout and theme initialization
+│   │   └── page.tsx            # Public landing page
+│   ├── components/             # Reusable React UI components (chat, landing, legal, navigation)
+│   ├── content/                # Static content modules, legal config, registries, and SVG art
+│   ├── lib/                    # Shared utilities, AI pipeline (src/lib/ai/answer.ts), chunker, Supabase clients
+│   └── types/                  # TypeScript types for chat, answers, admin, herbs, and requests
+├── .env.example                # Template listing required environment variable names
+├── package.json                # Dependencies and npm scripts (dev, build, start, lint)
 └── README.md                   # Project documentation
 ```
 
@@ -217,19 +231,25 @@ ip-sakti-sahayak/
 - [x] Saved Answers notebook with custom research notes
 - [x] IP Basics educational modules and searchable legal glossary
 - [x] 8-era History of Ayurveda and traditional knowledge IP
-- [x] Admin document library with PDF extraction and section-aware chunking
-- [x] Collapsible extraction diagnostics and chunk debug inspector
-- [x] Document version archiving and 30-day trash recovery
+- [x] Comprehensive Herb Library with classical references and ABS details
+- [x] Human-facilitator escalation workflow (`My Requests` & `Admin Requests`)
+- [x] Tamper-proof server-side daily question limiting (`consume_question` RPC)
+- [x] Dedicated Privacy Policy, Terms of Use, and consent gate (`/privacy`, `/terms`, `/app/accept`)
+- [x] Admin document library with PDF extraction, preview, version archiving, and trash recovery
 - [x] Adaptive light and dark theme support
 - [ ] Ingestion of additional Acts, regulatory notifications, and international treaties
-- [ ] Comprehensive Herb Library with classical indications and ABS status
-- [ ] Human-facilitator escalation for complex or borderline formulations
-- [ ] Tamper-proof server-side daily question limiting
-- [ ] Dedicated Privacy Policy and Terms of Service pages
 - [ ] Production deployment on custom domain
 - [ ] Multilingual answers via Bhashini
 - [ ] Voice query input and audio read-aloud support
 - [ ] Traditional knowledge regulatory knowledge graph
+
+---
+
+## ⚠️ Known Limitations
+
+- **Preview AI Models:** The Gemini generation models currently used (`gemini-3.1-flash-lite-preview` and `gemini-3-flash-preview`) are preview versions that Google may rename, update, or retire.
+- **Free-Tier & Daily Usage Limits:** Usage is subject to Gemini API rate/quota limits as well as the app's daily per-user question limit (`20` questions/day by default, resetting at midnight IST).
+- **Informational Only:** Answers are information, not legal advice, and depend strictly on the statutory documents currently indexed in the database.
 
 ---
 

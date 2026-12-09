@@ -76,6 +76,13 @@ const GEMINI_FLASH_FALLBACK_MODEL = "gemini-3-flash-preview";
 const MAX_TOTAL_RETRY_WAIT_MS = 20000;
 
 /**
+ * Maximum number of characters per retrieved chunk sent in the Gemini prompt.
+ * Kept high enough so long sections (e.g. Patents Act Section 3) are not cut off,
+ * while citations still store and display the full original passage.
+ */
+const MAX_PROMPT_CHUNK_LENGTH = 4000;
+
+/**
  * Helper to sleep for backoff retries.
  */
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -789,7 +796,6 @@ export async function answerQuestion({
   }
 
   // ── Step 6: Call latest stable Gemini Flash model ────────────────────────
-  const MAX_PROMPT_CHUNK_LENGTH = 1200;
   const passagesText = joinedChunks
     .map((c, idx) => {
       const trimmedContent =

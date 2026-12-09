@@ -86,12 +86,12 @@ flowchart TD
 ## 🛠️ Tech Stack
 
 ### Frontend
-- **Framework:** [Next.js 16](https://nextjs.org/) (App Router, React Server Components, Server Actions)
-- **Language:** [TypeScript](https://www.typescriptlang.org/)
-- **Styling:** [Tailwind CSS](https://tailwindcss.com/) with responsive typography and light/dark theme variables
+- **Framework:** Next.js 16 (App Router, React Server Components, Server Actions)
+- **Language:** TypeScript
+- **Styling:** Tailwind CSS with responsive typography and light/dark theme variables
 
 ### Backend & Data
-- **Database:** [Supabase](https://supabase.com/) (PostgreSQL with the `pgvector` extension for vector search)
+- **Database:** Supabase (PostgreSQL with the `pgvector` extension for vector search)
 - **Authentication:** Supabase Auth with Google OAuth
 - **Access Control:** PostgreSQL Row Level Security (RLS) policies on all tables
 
@@ -101,8 +101,8 @@ flowchart TD
 - **Guardrails:** Similarity threshold check (`0.55`) and strict grounding to retrieved statutory passages
 
 ### Deployment & Tooling
-- **Hosting:** [Vercel](https://vercel.com/)
-- **Version Control:** [GitHub](https://github.com/)
+- **Hosting:** Vercel
+- **Version Control:** GitHub
 
 ---
 
@@ -110,15 +110,15 @@ flowchart TD
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (v18.17+ or v20+)
-- [npm](https://www.npmjs.com/)
-- A [Supabase](https://supabase.com/) project with Google OAuth enabled
-- A [Google Gemini API Key](https://ai.google.dev/)
+- Node.js (v18.17+ or v20+)
+- npm
+- A Supabase project with Google OAuth enabled
+- A Google Gemini API Key
 
 ### Step 1: Clone and Install
 
 ```bash
-git clone https://github.com/<your-username>/ip-sakti-sahayak.git
+git clone https://github.com/Krushnamegh-Kamble01/ip-sakti-sahayak.git
 cd ip-sakti-sahayak
 npm install
 ```
@@ -176,7 +176,7 @@ Start the development server:
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open http://localhost:3000 in your browser.
 
 ---
 

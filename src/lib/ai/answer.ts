@@ -64,11 +64,18 @@ function extractGeminiErrorMessage(status: number, errorBodyText?: string): stri
 }
 
 /**
- * Fast, stable Gemini Flash model for rapid structured responses.
- * gemini-3.1-flash-lite-preview responds in ~1-1.5s (fallback: gemini-3-flash-preview in ~15-20s).
+ * Ordered generation model chain (first available success wins).
  */
-const GEMINI_FLASH_MODEL = "gemini-3.1-flash-lite-preview";
-const GEMINI_FLASH_FALLBACK_MODEL = "gemini-3-flash-preview";
+const GEMINI_GENERATION_MODEL_CHAIN = [
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3-flash-preview",
+] as const;
+
+const GEMINI_FLASH_MODEL = GEMINI_GENERATION_MODEL_CHAIN[0];
+const GENERATION_ATTEMPT_TIMEOUT_MS = 25000;
+const GENERATION_CHAIN_TOTAL_TIMEOUT_MS = 40000;
 
 /**
  * Total maximum retry waiting budget capped at 20 seconds.
@@ -839,79 +846,101 @@ ${trimmedQuestion}
 Provide your structured JSON response with "answer" and "cited_passages".`;
 
   const generationStart = Date.now();
-  let modelUsed = GEMINI_FLASH_MODEL;
-  let genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelUsed}:generateContent?key=${apiKey}`;
+  let modelUsed: string = GEMINI_GENERATION_MODEL_CHAIN[0];
+  let genResult: Awaited<ReturnType<typeof callGeminiApiWithRetry>> = {
+    ok: false,
+    status: 408,
+    errorType: "other",
+    errorText: "Generation chain timeout exceeded",
+    geminiErrorMessage: "Generation chain timeout exceeded",
+  };
 
-  let genResult = await callGeminiApiWithRetry(
-    genUrl,
-    {
-      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-        thinkingConfig: {
-          thinkingLevel: "minimal",
-        },
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            answer: { type: "STRING" },
-            cited_passages: {
-              type: "ARRAY",
-              items: { type: "INTEGER" },
-            },
+  const attemptStatuses: number[] = [];
+
+  const buildGenerationPayload = (includeThinkingConfig: boolean) => ({
+    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: "application/json",
+      ...(includeThinkingConfig
+        ? { thinkingConfig: { thinkingLevel: "minimal" } }
+        : {}),
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          answer: { type: "STRING" },
+          cited_passages: {
+            type: "ARRAY",
+            items: { type: "INTEGER" },
           },
-          required: ["answer", "cited_passages"],
         },
+        required: ["answer", "cited_passages"],
       },
     },
-    25000,
-    0
-  );
+  });
 
-  // If primary model failed with 404, 408 (timeout), 429 or 503, fallback to secondary model (one attempt, no retry loops)
-  if (
-    !genResult.ok &&
-    genResult.errorType !== "daily_quota_exhausted" &&
-    (genResult.status === 404 ||
+  for (const candidateModel of GEMINI_GENERATION_MODEL_CHAIN) {
+    const remainingChainMs =
+      GENERATION_CHAIN_TOTAL_TIMEOUT_MS - (Date.now() - generationStart);
+    if (remainingChainMs <= 0) {
+      break;
+    }
+
+    const attemptTimeoutMs = Math.min(
+      GENERATION_ATTEMPT_TIMEOUT_MS,
+      remainingChainMs
+    );
+    const genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${apiKey}`;
+
+    genResult = await callGeminiApiWithRetry(
+      genUrl,
+      buildGenerationPayload(true),
+      attemptTimeoutMs,
+      0
+    );
+
+    // If the model rejects thinkingConfig (HTTP 400 mentioning thinking), retry that same model once without thinkingConfig
+    if (
+      !genResult.ok &&
+      genResult.status === 400 &&
+      /thinking/i.test(genResult.geminiErrorMessage || genResult.errorText || "")
+    ) {
+      const remainingAfterRejectMs =
+        GENERATION_CHAIN_TOTAL_TIMEOUT_MS - (Date.now() - generationStart);
+      if (remainingAfterRejectMs > 0) {
+        genResult = await callGeminiApiWithRetry(
+          genUrl,
+          buildGenerationPayload(false),
+          Math.min(GENERATION_ATTEMPT_TIMEOUT_MS, remainingAfterRejectMs),
+          0
+        );
+      }
+    }
+
+    if (genResult.ok) {
+      modelUsed = candidateModel;
+      break;
+    }
+
+    attemptStatuses.push(genResult.status);
+
+    // Move to next model on 404, 408, 429, 503, or network error (status 0)
+    const shouldTryNext =
+      genResult.status === 404 ||
       genResult.status === 408 ||
       genResult.status === 429 ||
       genResult.status === 503 ||
-      genResult.status === 0)
-  ) {
-    const fallbackModel = GEMINI_FLASH_FALLBACK_MODEL;
-    genUrl = `https://generativelanguage.googleapis.com/v1beta/models/${fallbackModel}:generateContent?key=${apiKey}`;
-    genResult = await callGeminiApiWithRetry(
-      genUrl,
-      {
-        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: "application/json",
-          thinkingConfig: {
-            thinkingLevel: "minimal",
-          },
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              answer: { type: "STRING" },
-              cited_passages: {
-                type: "ARRAY",
-                items: { type: "INTEGER" },
-              },
-            },
-            required: ["answer", "cited_passages"],
-          },
-        },
-      },
-      25000,
-      0
-    );
-    if (genResult.ok) {
-      modelUsed = fallbackModel;
+      genResult.status === 0;
+
+    if (shouldTryNext) {
+      console.warn(
+        `[Ask Sahayak Model Skip] model: ${candidateModel} | status: ${genResult.status}`
+      );
+      continue;
     }
+
+    break;
   }
 
   const generationDurationMs = Date.now() - generationStart;
@@ -922,14 +951,14 @@ Provide your structured JSON response with "answer" and "cited_passages".`;
       `[Ask Sahayak Failure] Step: generation | Status: ${genResult.status} | Duration: ${durationMs}ms | Gemini Error: ${genResult.geminiErrorMessage || genResult.errorText || "Unknown error"}`
     );
 
+    const allBusy =
+      attemptStatuses.length === GEMINI_GENERATION_MODEL_CHAIN.length &&
+      attemptStatuses.every((s) => s === 429 || s === 503);
+
     let fallbackText = MSG_GENERIC_ERROR;
     if (genResult.errorType === "daily_quota_exhausted") {
       fallbackText = MSG_DAILY_QUOTA_EXHAUSTED;
-    } else if (
-      genResult.errorType === "rate_limited_or_busy" ||
-      genResult.status === 429 ||
-      genResult.status === 503
-    ) {
+    } else if (allBusy) {
       fallbackText = MSG_RATE_LIMITED_OR_BUSY;
     }
 

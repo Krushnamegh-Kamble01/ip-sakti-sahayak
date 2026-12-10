@@ -446,7 +446,7 @@ export default function AddDocumentForm({
 
         {/* ── PREVIEW VIEW: Shown when previewData is ready but before saving ── */}
         {previewData && !isProcessing && (
-          <div className="mb-8 rounded-2xl border-2 border-[var(--color-gold)] bg-[var(--color-surface)] p-6 sm:p-8 space-y-6 shadow-md animate-fadeIn">
+          <div className="mb-8 rounded-2xl border-2 border-[var(--color-gold)] bg-[var(--color-surface)] p-4 sm:p-8 space-y-6 shadow-md animate-fadeIn">
             <div className="flex items-center justify-between flex-wrap gap-3 pb-4 border-b border-[var(--color-border)]">
               <div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[0.8125rem] font-semibold uppercase tracking-wider bg-[var(--color-ivory)] border border-[var(--color-gold)] text-[var(--color-ink)] mb-2">
@@ -499,7 +499,7 @@ export default function AddDocumentForm({
                       Extraction Diagnostics
                     </h3>
                   </div>
-                  <div className="flex items-center gap-3 ml-auto flex-wrap">
+                  <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:ml-auto flex-wrap">
                     <span className="text-[0.8125rem] sm:text-[0.875rem] font-medium text-[var(--color-muted)]">
                       {previewData.extractionStats.totalPages} pages · {previewData.extractionStats.pagesWithText} pages with text · {previewData.extractionStats.totalWords.toLocaleString()} words
                     </span>
@@ -612,7 +612,7 @@ export default function AddDocumentForm({
                     {previewData.qualityWarnings.missingTocSections.map((sec, i) => (
                       <div
                         key={i}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs break-words max-w-full"
                       >
                         <strong>Section {sec.rawNum}</strong>
                         {sec.isOmitted && (
@@ -661,7 +661,7 @@ export default function AddDocumentForm({
                     {previewData.qualityWarnings.shortChunks.map((sc, i) => (
                       <div
                         key={i}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs break-words max-w-full"
                       >
                         <strong>{sc.section_ref}</strong> ({sc.charCount} chars):{" "}
                         <span className="font-mono text-[0.8125rem] opacity-80">
@@ -708,7 +708,7 @@ export default function AddDocumentForm({
                     {previewData.qualityWarnings.headingMismatches.map((hm, i) => (
                       <div
                         key={i}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs break-words max-w-full"
                       >
                         <strong>{hm.section_ref}</strong>: detected &quot;
                         <span className="font-semibold text-[var(--color-warning-title)]">
@@ -758,7 +758,7 @@ export default function AddDocumentForm({
                   {sectionGaps.map((gap, i) => (
                     <div
                       key={i}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs"
+                      className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs break-words max-w-full"
                     >
                       Jump from <strong>{gap.fromRef}</strong> to{" "}
                       <strong>{gap.toRef}</strong> &mdash; missing{" "}
@@ -961,7 +961,7 @@ export default function AddDocumentForm({
 
                     {/* Table of candidate lines */}
                     <div className="border border-[var(--color-border)] rounded-xl overflow-hidden bg-[var(--color-ivory)]">
-                      <div className="max-h-96 overflow-y-auto">
+                      <div className="max-h-96 overflow-y-auto overflow-x-auto">
                         <table className="w-full text-left text-[0.875rem] border-collapse">
                           <thead className="sticky top-0 bg-[var(--color-surface)] border-b border-[var(--color-border)] z-10 text-[0.75rem] font-semibold text-[var(--color-muted)] uppercase tracking-wider">
                             <tr>
@@ -1070,7 +1070,7 @@ export default function AddDocumentForm({
 
         {/* ── FORM INPUT SECTION ───────────────────────────────────── */}
         <form onSubmit={handleAnalyzeAndPreview} className="space-y-6">
-          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8 space-y-6 shadow-2xs">
+          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-8 space-y-6 shadow-2xs">
             {/* Row 1: Title */}
             <div>
               <label htmlFor="doc-title-input" className="block text-[0.875rem] font-semibold text-[var(--color-ink)] uppercase tracking-wider mb-2">
@@ -1281,7 +1281,7 @@ export default function AddDocumentForm({
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                   </svg>
                   <div>
-                    <label htmlFor="doc-pdf-upload" className="font-heading text-lg font-semibold text-[var(--color-ink)] cursor-pointer hover:text-[var(--color-gold)]">
+                    <label htmlFor="doc-pdf-upload" className="font-heading text-lg font-semibold text-[var(--color-ink)] cursor-pointer hover:text-[var(--color-gold)] break-words block">
                       {selectedFile ? selectedFile.name : "Select or drop PDF file"}
                     </label>
                     <p className="text-[0.875rem] text-[var(--color-muted)] mt-1">

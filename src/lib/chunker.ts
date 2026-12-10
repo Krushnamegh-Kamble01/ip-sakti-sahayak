@@ -73,8 +73,10 @@ export function isFootnoteLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
 
-  // Numbered line at start: e.g. "1.", "2.", "12.", "1[3."
-  const numberedStart = /^(?:\d+\[)?[ \t]*\d+[A-Za-z]?\.[ \t]+/i.test(trimmed);
+  // Numbered line at start: e.g. "1.", "2.", "12.", "1[3.", "36. 5 [Central...", "36.5[Central..."
+  const numberedStart = /^(?:\d+[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+|[ \t]*(?=\d*[ \t]*\[))/i.test(
+    trimmed
+  );
   if (!numberedStart) {
     // Non-numbered lines that are clearly footnote continuations
     if (
@@ -87,9 +89,11 @@ export function isFootnoteLine(line: string): boolean {
     return false;
   }
 
-  // Statutory section headings starting with "Repeal of", "Savings", "Application of", or bracketed headings "[...]" are real sections, NOT footnotes!
+  // Statutory section headings starting with "Repeal of", "Savings", "Application of", or bracketed headings "[...]"
+  // (including with a footnote number before '[', e.g. "36. 5 [Central...") are real sections, NOT footnotes,
+  // unless the bracketed text itself starts with a footnote substitution marker like "[Subs. by...".
   if (
-    /^(?:\d+\[)?[ \t]*\d+[A-Za-z]?\.[ \t]+(?:\[[^\n\]]+\]|(?:Repeal\s+of|Savings|Application\s+of|Power\s+of|Declaration\s+of|Rights\s+of|Grant\s+of|Term\s+of|Revocation\s+of|Surrender\s+of|Special\s+provisions|General\s+powers|Transitional\s+provisions)\b)/i.test(
+    /^(?:\d+[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+(?:\d+[ \t]*)?|[ \t]*\d*[ \t]*)(?:\[(?!\s*(?:Subs\.|Substituted|Ins\.|Inserted|Renumbered|Omitted\s+by|Rep\.\s+by|Vide\b|w\.e\.f\.))[^\n\]]*(?:\]|$)|(?:Repeal\s+of|Savings|Application\s+of|Power\s+of|Declaration\s+of|Rights\s+of|Grant\s+of|Term\s+of|Revocation\s+of|Surrender\s+of|Special\s+provisions|General\s+powers|Transitional\s+provisions)\b)/i.test(
       trimmed
     )
   ) {
@@ -114,7 +118,7 @@ export function isFootnoteLine(line: string): boolean {
     }
     // Even if it has an em dash, if it starts immediately with "N. Subs. by..." or "N. Ins. by..." without a heading
     if (
-      /^(?:\d+\[)?[ \t]*\d+[A-Za-z]?\.[ \t]+(?:Subs\.|Substituted|Ins\.|Inserted|Renumbered|Certain\s+words|The\s+words|Vide\b|w\.e\.f\.)/i.test(
+      /^(?:\d+[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+|[ \t]*\d*[ \t]*\[)[ \t]*(?:Subs\.|Substituted|Ins\.|Inserted|Renumbered|Certain\s+words|The\s+words|Vide\b|w\.e\.f\.)/i.test(
         trimmed
       )
     ) {
@@ -149,6 +153,7 @@ export function cleanHeadingText(heading: string): string {
       ""
     )
     .replace(/\[?\s*Page\s+\d+\s*\]?/gi, "")
+    .replace(/^\d+[ \t]*(?=\[)/g, "")
     .replace(/\[?\s*\d+\s*\]?$/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -242,9 +247,11 @@ export function extractTableOfContents(
       continue;
     }
 
-    // Match TOC entry: e.g. "3. What are not inventions.", "2[14. Savings.]", "3A. Prohibition..."
+    // Match TOC entry: e.g. "3. What are not inventions.", "2[14. Savings.]", "36. 5 [Central...", "36.5[Central..."
     const entryMatch =
-      /^(?:\d+\[)?[ \t]*(\d+[A-Za-z]?)\.[ \t]+([^\n]+)/.exec(rawLine);
+      /^(?:\d+[ \t]*\[)?[ \t]*(\d+[A-Za-z]?)\.(?:[ \t]+(?:\d+[ \t]*(?=\[))?|[ \t]*(?=\d*[ \t]*\[)\d*[ \t]*)([^\n]+)/.exec(
+        rawLine
+      );
     if (entryMatch) {
       const parsedNum = parseProvisionNumber(entryMatch[1]);
       if (parsedNum) {
@@ -299,17 +306,59 @@ export function extractTableOfContents(
   return tocMap.size > 0 ? tocMap : null;
 }
 
+function singularizeWord(word: string): string {
+  if (word.length <= 3) return word;
+  if (word.endsWith("ies") && word.length > 4) {
+    return word.slice(0, -3) + "y";
+  }
+  if (/(?:ss|sh|ch|x|zz)es$/.test(word) && word.length > 5) {
+    return word.slice(0, -2);
+  }
+  if (
+    word.endsWith("s") &&
+    !word.endsWith("ss") &&
+    !word.endsWith("us") &&
+    !word.endsWith("is")
+  ) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
+const HEADING_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "under",
+  "into",
+  "upon",
+  "not",
+  "any",
+  "etc",
+]);
+
 export function normalizeHeadingForComparison(str: string): string {
   return str
+    .replace(/\d+[ \t]*(?=\[)/g, " ")
+    .replace(/([\]\)\.])\d+(?=\s|$)/g, "$1")
     .toLowerCase()
     .replace(/[\[\]\(\)\{\}\—\–\-\:\.\,\'\"\;\?\!\/]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+function toLooseHeadingWords(normalized: string): string[] {
+  return normalized
+    .split(" ")
+    .filter(Boolean)
+    .map(singularizeWord);
+}
+
 /**
  * Compares a candidate provision heading from body text against the TOC heading.
- * Allows minor differences in punctuation, case, spacing, and bracketed notes.
+ * Ignores plural/singular, punctuation, brackets, case, and minor wording differences.
  */
 export function headingsMatch(
   candidateHeading: string,
@@ -328,19 +377,36 @@ export function headingsMatch(
   const tocOmitted = /\b(?:omitted|repealed|rep|omit)\b/i.test(tocHeading);
   if (candOmitted && tocOmitted) return true;
 
-  // One is a prefix or substring of the other (for multi-word headings)
-  if (normCand.startsWith(normToc) || normToc.startsWith(normCand)) {
+  // Loose singularized form match & prefix/substring match (ignores singular vs plural)
+  const looseCandWords = toLooseHeadingWords(normCand);
+  const looseTocWords = toLooseHeadingWords(normToc);
+  const looseCand = looseCandWords.join(" ");
+  const looseToc = looseTocWords.join(" ");
+
+  if (looseCand === looseToc) return true;
+  if (looseCand.startsWith(looseToc) || looseToc.startsWith(looseCand)) {
     return true;
   }
 
-  // Token overlap check: if >= 60% of significant words match
-  const candWords = normCand.split(" ").filter((w) => w.length > 2);
-  const tocWords = normToc.split(" ").filter((w) => w.length > 2);
+  // Token overlap check on singularized significant words (ignores stop words & small wording variations)
+  const sigCand = looseCandWords.filter(
+    (w) => w.length > 2 && !HEADING_STOP_WORDS.has(w)
+  );
+  const sigToc = looseTocWords.filter(
+    (w) => w.length > 2 && !HEADING_STOP_WORDS.has(w)
+  );
+
+  const candWords =
+    sigCand.length > 0 ? sigCand : looseCandWords.filter((w) => w.length > 2);
+  const tocWords =
+    sigToc.length > 0 ? sigToc : looseTocWords.filter((w) => w.length > 2);
+
   if (candWords.length > 0 && tocWords.length > 0) {
-    const commonWords = candWords.filter((w) => tocWords.includes(w));
+    const tocSet = new Set(tocWords);
+    const commonWords = candWords.filter((w) => tocSet.has(w));
     const overlap =
       commonWords.length / Math.min(candWords.length, tocWords.length);
-    if (overlap >= 0.6) {
+    if (overlap >= 0.5) {
       return true;
     }
   }
@@ -469,7 +535,9 @@ export function joinBrokenPdfLines(text: string): string {
       // Provision headings must be capitalized and not mid-sentence continuations
       const isProvisionHeading =
         !isCrossReferenceContinuation &&
-        (/^(?:\d*\[)?[ \t]*\d+[A-Za-z]?\.[ \t]+/.test(nextLine) ||
+        (/^(?:\d*[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+|[ \t]*\d*[ \t]*\[)/.test(
+          nextLine
+        ) ||
           /^(?:Section|Sec\.|Rule|Article|Art\.|Schedule|Order|Chapter|Part)\b/.test(
             nextLine
           ));
@@ -649,12 +717,13 @@ export function splitIntoChunksWithDebug(
   }
 
   // 2. Candidate legal provision headings:
-  // Catches: "11. Application...", "4. Inventions...", "5. [Inventions...]—Omitted...", "5. Omitted by...", "2[14. Savings.—"
+  // Catches: "11. Application...", "4. Inventions...", "5. [Inventions...]—Omitted...", "5. Omitted by...", "2[14. Savings.—",
+  // and headings where a footnote number and/or '[' sits right after the number & dot: "36. 5 [Central...", "36.5[Central..."
   const indiaCodeRegex =
-    /(?:^|\n)[ \t]*(?:(?:\d+)?\[)?[ \t]*(\d+[A-Za-z]?)\.[ \t]+(\[[^\n\]]+\][ \t]*(?:[—–\-]{1,2}|--)[ \t]*(?:Omitted|Repealed)[^\n]*|Omitted\s+by[^\n]*|Repealed\s+by[^\n]*|[A-Za-z\[][^\n]*?)(?:[\.\s]*[—–\-]{1,2}|[\.\s]*--|\.|$)[ \t]*(?=(?:\([0-9A-Za-z]+\)|[A-Za-z0-9\[\n]|$))/g;
+    /(?:^|\n)[ \t]*(?:(?:\d+)?[ \t]*\[)?[ \t]*(\d+[A-Za-z]?)\.(?:[ \t]+(?:\d+[ \t]*(?=\[))?|[ \t]*(?=\d*[ \t]*\[)\d*[ \t]*)(\[[^\n\]]+\][ \t]*(?:[—–\-]{1,2}|--)[ \t]*(?:Omitted|Repealed)[^\n]*|Omitted\s+by[^\n]*|Repealed\s+by[^\n]*|[A-Za-z\[][^\n]*?)(?:[\.\s]*[—–\-]{1,2}|[\.\s]*--|\.|$)[ \t]*(?=(?:\([0-9A-Za-z]+\)|[A-Za-z0-9\[\n]|$))/g;
 
   const explicitPrefixRegex =
-    /(?:^|\n)[ \t]*(?:(?:\d+)?\[)?[ \t]*(Section|Sec\.|Rule|Article|Art\.|Order)\s+(?:(?:\d+)?\[)?[ \t]*(\d+[A-Za-z]?)(?:[—–\-:.]|\n)[ \t]*([A-Za-z\[][^\n]*)/g;
+    /(?:^|\n)[ \t]*(?:(?:\d+)?[ \t]*\[)?[ \t]*(Section|Sec\.|Rule|Article|Art\.|Order)\s+(?:(?:\d+)?[ \t]*\[)?[ \t]*(\d+[A-Za-z]?)(?:[—–\-:.]|\n)[ \t]*(?:\d+[ \t]*(?=\[))?([A-Za-z\[][^\n]*)/g;
 
   const rawMatches: RawProvisionCandidate[] = [];
 
@@ -678,7 +747,7 @@ export function splitIntoChunksWithDebug(
     const headingText = dashMatch ? dashMatch[1].trim() : rawHeading;
 
     const isOmitted =
-      /^(?:\[[^\n\]]+\][ \t]*(?:[—–\-]{1,2}|--)[ \t]*)?(?:Omitted|Repealed)/i.test(
+      /^(?:\[[^\n\]]+\][ \t]*(?:[—–\-]{1,2}|--)[ \t]*)?(?:\[)?(?:Omitted|Repealed)/i.test(
         rawHeading
       );
 
@@ -863,6 +932,9 @@ export function splitIntoChunksWithDebug(
     }
 
     // Ground truth Table of Contents validation:
+    // Match by section number first, then check loose title match (ignoring singular/plural, punctuation, brackets, case).
+    // If title still differs despite a statutory em-dash heading on a non-footnote line in sequence, still accept it
+    // (any wording divergence is surfaced separately as a Heading Mismatch warning rather than dropping the section).
     if (tocMap && tocMap.size > 0 && cand.prefixType !== "Schedule") {
       const tocEntry = tocMap.get(cand.rawNum.toUpperCase());
       if (tocEntry) {
@@ -873,9 +945,21 @@ export function splitIntoChunksWithDebug(
           (tocEntry.isOmitted ||
             /\b(?:omitted|repealed)\b/i.test(tocEntry.heading));
 
-        const matches =
+        const hasLooseTitleMatch =
           isBothOmitted || headingsMatch(cand.headingText, tocEntry.heading);
-        if (!matches) {
+
+        const lastAccepted =
+          acceptedMatches.length > 0
+            ? acceptedMatches[acceptedMatches.length - 1]
+            : null;
+        const hasStatutoryDash = /[—–]|--|(?:\.\s*-\s+)/.test(fullLine);
+        const isSequentialHeading =
+          !isFootnoteLine(fullLine) &&
+          hasStatutoryDash &&
+          (!lastAccepted ||
+            (cand.num > lastAccepted.num && cand.num <= lastAccepted.num + 5));
+
+        if (!hasLooseTitleMatch && !isSequentialHeading) {
           debugItems.push({
             lineNumber,
             rawLine,
@@ -1690,7 +1774,7 @@ export function computeDocumentQualityWarnings(
         const firstLine = contentLines[0] || "";
 
         const headingMatch =
-          /^(?:\d+\[)?[ \t]*\d+[A-Za-z]?\.[ \t]+(.*?)(?:[—–]|--|(?:\.\s*-\s+)|\.|$)/.exec(
+          /^(?:\d+[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+(?:\d+[ \t]*(?=\[))?|[ \t]*(?=\d*[ \t]*\[)\d*[ \t]*)(.*?)(?:[—–]|--|(?:\.\s*-\s+)|(?:\.?\]?[ \t]*(?=\([0-9A-Za-z]+\)|$)))/.exec(
             firstLine
           );
         const detectedHeading = headingMatch ? headingMatch[1].trim() : firstLine;

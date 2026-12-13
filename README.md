@@ -49,7 +49,7 @@ flowchart TD
     NextApp --> Auth["Google Sign-in & Consent Gate"]
     NextApp --> Chat["Ask Sahayak Chat"]
     NextApp --> Classify["Classify My Product"]
-    NextApp --> Content["Sources, Saved, Herbs, Registries, IP Basics, History, Requests"]
+    NextApp --> Content["Sources, Saved, Herbs, Registries, IP Basics, History, Requests, Account"]
     NextApp --> Admin["Admin Console (Documents & Escalation Requests)"]
 
     Admin -->|"Generate Embeddings"| Gemini["Gemini API (Embeddings & Answers)"]
@@ -65,10 +65,60 @@ flowchart TD
 
 ---
 
+## 🔎 How Answers Are Made (RAG Pipeline)
+
+```mermaid
+flowchart TD
+    Q["User Question and Jurisdiction"] --> Limit{"Daily Limit: consume_question"}
+    Limit -->|"Reached"| LimitMsg["Show Daily Limit Notice"]
+    Limit -->|"Allowed"| Rewrite{"Follow-up Query?"}
+    Rewrite -->|"Yes"| Stand["Rewrite Standalone Query"]
+    Rewrite -->|"No"| Embed["Embed: gemini-embedding-001 (768d)"]
+    Stand --> Embed
+    Embed --> Search["Search: match_chunks (Top 5)"]
+    Search --> Thresh{"Similarity >= 0.55?"}
+    Thresh -->|"No"| Refuse["Refuse Safely, No Guessing"]
+    Thresh -->|"Yes"| Prompt["Build Prompt (8,000 chars/chunk)"]
+    Prompt --> Gen["Generate with Model Chain"]
+    Gen --> Fallback{"Error 404/408/429/503/Net?"}
+    Fallback -->|"Yes, next model"| Gen
+    Fallback -->|"Success"| Cite["Answer, Citations and Confidence"]
+    Cite --> Actions["Save or Talk to Facilitator"]
+```
+
+1. **Question & Jurisdiction:** The user submits a question with the **India** or **International** toggle active.
+2. **Daily Limit Check:** The server calls `consume_question` in Supabase before any AI call. If the user's daily limit is reached, a reset notice (midnight India time) is returned immediately. If the database check fails, the request fails closed.
+3. **Follow-Up Query Rewriting:** Short follow-up questions with chat history are rewritten into a standalone search query using `gemini-3.1-flash-lite-preview` (6-second timeout).
+4. **Query Embedding:** The query is embedded into a 768-dimensional vector using `gemini-embedding-001` (`RETRIEVAL_QUERY`).
+5. **Jurisdiction-Filtered Vector Search:** Supabase runs `match_chunks` via `pgvector`, returning the top **5** section-level chunks from the selected jurisdiction only.
+6. **Similarity Threshold Guardrail:** If no chunks meet the `0.55` similarity threshold, Sahayak refuses safely and lists active sources instead of guessing.
+7. **Grounded Prompt Building:** Each retrieved chunk is trimmed to at most **8,000 characters** for the prompt (while citations keep the full original passage text), paired with strict instructions to answer only from the provided passages.
+8. **Model Fallback Chain:** Generation tries `gemini-3.1-flash-lite-preview`, then `gemini-3.5-flash-lite`, `gemini-3.8-flash`, and `gemini-3-flash-preview` in order (25-second per-model timeout, 40-second total cap). On `404`, `408`, `429`, `503`, or network errors, it moves directly to the next model with no retry loops. If a model returns a `400` error rejecting `thinkingConfig`, that model is retried once without it.
+9. **Citations, Confidence & Next Steps:** The answer is returned with clickable section citation chips, a confidence label (**High**, **Medium**, or **Low**), and options to save the answer or **Talk to a human facilitator**.
+
+### Document Ingestion Flow
+
+```mermaid
+flowchart TD
+    Upload["Admin Uploads PDF"] --> Extract["Extract Full Text"]
+    Extract --> Clean["Clean Headers and Footnotes"]
+    Clean --> Chunk["Section-Aware Chunking"]
+    Chunk --> Preview["Preview and Quality Warnings"]
+    Preview -->|"Confirm"| EmbedDoc["Embed Chunks (768d)"]
+    EmbedDoc --> Store["Store in document_chunks"]
+    Store --> Version["Archive Replaced Version"]
+```
+
+Admins upload an official PDF, inspect the extracted section-level chunks along with any Missing Sections, Sequence Gap, Short Chunks, or Heading Mismatch warnings, and only store and embed the chunks after confirming. Replacing an older document automatically archives the previous version.
+
+---
+
 ## ✨ Key Features
 
 - **Cited Answers with Confidence Labels:** Answers include clickable citation chips that open the exact statutory section and full passage text. Confidence labels (**High**, **Medium**, or **Low**) appear only on answers with at least one verified citation.
 - **Dual-Jurisdiction Isolation:** A persistent **India / International** toggle keeps each question and answer strictly within the selected legal corpus.
+- **Section-Level Source Chunking:** Official Acts are split cleanly by section headings (including headings with footnote numbers and brackets) so citations point to exact statutory sections.
+- **Resilient Multi-Model Fallback Chain:** Generation automatically falls back across `gemini-3.1-flash-lite-preview`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, and `gemini-3-flash-preview` on `404`, `408`, `429`, `503`, or network errors (25s per model, 40s total).
 - **Classify My Product:** A guided decision tree that helps classify a product (e.g., classical vs. proprietary formulation, food, cosmetic, or borderline case) and provides a source-cited statutory explanation.
 - **Human-Facilitator Escalation:** Users can submit borderline or complex product questions to a human facilitator and track their status under **My Requests**, while admins review and respond via the admin requests queue.
 - **Source Library & Reader:** Browse and read indexed official Acts, gazette notifications, and regulatory rules.
@@ -77,6 +127,7 @@ flowchart TD
 - **Saved Answers:** Bookmark useful answers with their citations and add personal research notes.
 - **History of Ayurveda:** An 8-era illustrated timeline tracing Ayurveda from the Vedic Samhitas to modern traditional knowledge IP protection.
 - **Privacy, Terms & Consent Gate:** Public Privacy Policy (`/privacy`) and Terms of Use (`/terms`) pages, plus a one-time acceptance step (`/app/accept`) for signed-in users.
+- **Account Deletion (30-Day Grace Period):** Users can request account deletion from **Account** (`/app/account`). Signing back in within 30 days shows a full-page notice where deletion can be cancelled; otherwise a daily Vercel cron job permanently purges user data and the auth account.
 - **Admin Document Library:** Upload official PDFs, run section-aware chunking with a preview-before-saving step, inspect chunks, archive older versions, and soft-delete or restore documents.
 - **Tamper-Proof Daily Question Limit:** A server-side database counter (`daily_usage` table and `consume_question` function) limits questions per user per day and resets at midnight India time (IST).
 - **Light & Dark Theme & Trash:** Responsive interface across desktop and mobile screens, plus a **Trash** view for recovering soft-deleted chats.
@@ -97,11 +148,11 @@ flowchart TD
 
 ### AI & Retrieval
 - **Embeddings:** Google Gemini API (`gemini-embedding-001`, 768 dimensions)
-- **Answer Generation:** Google Gemini API using `gemini-3.1-flash-lite-preview` as the primary model and `gemini-3-flash-preview` as the automatic fallback model (both configured with minimal thinking for fast, plain-language responses)
+- **Answer Generation:** Google Gemini API fallback chain (`gemini-3.1-flash-lite-preview`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-3-flash-preview`) with minimal thinking for fast, plain-language responses
 - **Guardrails:** Similarity threshold check (`0.55`) and strict grounding to retrieved statutory passages
 
 ### Deployment & Tooling
-- **Hosting:** Vercel
+- **Hosting:** Vercel (including daily cron jobs via `vercel.json`)
 - **Version Control:** GitHub
 
 ---
@@ -140,6 +191,8 @@ Fill in the variables in `.env.local`:
 | `GEMINI_API_KEY` | Server-side Google Gemini API key for embeddings and answer generation. |
 | `ADMIN_EMAIL` | Email address granted access to the `/admin` console. |
 | `DAILY_QUESTION_LIMIT` | Maximum questions allowed per user per day (optional; defaults to `20`). |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service role key used by the daily account purge job (never expose to the browser). |
+| `CRON_SECRET` | Secret token protecting the `/api/cron/purge-deleted-accounts` cron route. |
 
 ### Step 3: Database Setup
 
@@ -153,7 +206,7 @@ create extension if not exists vector;
 Ensure the following **11 tables** and **2 functions** exist in your Supabase database:
 
 #### Tables
-- **`profiles`**: Stores signed-in user profile details and accepted Terms/Privacy version timestamps.
+- **`profiles`**: Stores signed-in user profile details, accepted Terms/Privacy version timestamps, and `deletion_requested_at`.
 - **`documents`**: Stores metadata, jurisdiction, version, and status (active, archived, deleted) for indexed legal documents.
 - **`document_chunks`**: Stores section-split text chunks and 768-dimensional vector embeddings linked to `documents`.
 - **`chats`**: Stores user conversation threads, titles, jurisdiction tags, and soft-delete status.
@@ -168,6 +221,8 @@ Ensure the following **11 tables** and **2 functions** exist in your Supabase da
 #### Functions (RPCs)
 - **`match_chunks`**: Performs `pgvector` similarity search over `document_chunks` filtered by jurisdiction.
 - **`consume_question`**: Atomically checks and increments a user's daily question count in `daily_usage`, returning whether the request is allowed.
+
+*(Account deletion also uses the Supabase RPC functions `request_account_deletion` and `cancel_account_deletion`.)*
 
 ### Step 4: Run Locally
 
@@ -184,38 +239,46 @@ Open http://localhost:3000 in your browser.
 
 ```text
 ip-sakti-sahayak/
-├── public/                     # Static icons, vector graphics, and landing assets
+├── public/                                 # Static icons, vector graphics, and landing assets
 ├── src/
-│   ├── proxy.ts                # Request proxy handling auth sessions and admin/consent routing
-│   ├── app/                    # Next.js App Router pages and server actions
-│   │   ├── admin/              # Admin console for document library and management
-│   │   │   ├── new/            # PDF upload, section-aware chunking preview, and embedding
-│   │   │   └── requests/       # Admin queue for human-facilitator escalation requests
-│   │   ├── app/                # Authenticated application workspace
-│   │   │   ├── accept/         # One-time Terms of Use and Privacy Policy acceptance page
-│   │   │   ├── classify/       # Classify My Product interactive decision tree
-│   │   │   ├── herbs/          # Herb Library list and detail pages
-│   │   │   ├── history/        # 8-era History of Ayurveda & traditional knowledge IP
-│   │   │   ├── ip-basics/      # IP fundamentals & searchable legal glossary
-│   │   │   ├── registries/     # Official IP and regulatory registries directory
-│   │   │   ├── requests/       # User view for submitted facilitator escalation requests
-│   │   │   ├── saved/          # Bookmarked answers and research notes
-│   │   │   ├── sources/        # Source Library of official Acts and document reader
-│   │   │   ├── trash/          # User recovery view for soft-deleted chats
-│   │   │   └── ChatScreen.tsx  # Dual-jurisdiction chat workspace with citation drawer
-│   │   ├── auth/               # Google OAuth callback handler
-│   │   ├── credits/            # Attribution and credits page
-│   │   ├── privacy/            # Public Privacy Policy page
-│   │   ├── terms/              # Public Terms of Use page
-│   │   ├── layout.tsx          # Root HTML layout and theme initialization
-│   │   └── page.tsx            # Public landing page
-│   ├── components/             # Reusable React UI components (chat, landing, legal, navigation)
-│   ├── content/                # Static content modules, legal config, registries, and SVG art
-│   ├── lib/                    # Shared utilities, AI pipeline (src/lib/ai/answer.ts), chunker, Supabase clients
-│   └── types/                  # TypeScript types for chat, answers, admin, herbs, and requests
-├── .env.example                # Template listing required environment variable names
-├── package.json                # Dependencies and npm scripts (dev, build, start, lint)
-└── README.md                   # Project documentation
+│   ├── proxy.ts                            # Request proxy handling auth sessions, admin, consent, and deletion-pending routing
+│   ├── app/                                # Next.js App Router pages, API routes, and server actions
+│   │   ├── admin/                          # Admin console for document library and management
+│   │   │   ├── new/                        # PDF upload, section-aware chunking preview, and embedding
+│   │   │   └── requests/                   # Admin queue for human-facilitator escalation requests
+│   │   ├── api/
+│   │   │   └── cron/
+│   │   │       └── purge-deleted-accounts/ # Secured daily cron route purging accounts past the 30-day grace period
+│   │   ├── app/                            # Authenticated application workspace
+│   │   │   ├── accept/                     # One-time Terms of Use and Privacy Policy acceptance page
+│   │   │   ├── account/                    # Account settings and "Delete my account" flow
+│   │   │   ├── classify/                   # Classify My Product interactive decision tree
+│   │   │   ├── deletion-pending/           # Full-page grace-period notice with Cancel deletion and Sign out
+│   │   │   ├── herbs/                      # Herb Library list and detail pages
+│   │   │   ├── history/                    # 8-era History of Ayurveda & traditional knowledge IP
+│   │   │   ├── ip-basics/                  # IP fundamentals & searchable legal glossary
+│   │   │   ├── registries/                 # Official IP and regulatory registries directory
+│   │   │   ├── requests/                   # User view for submitted facilitator escalation requests
+│   │   │   ├── saved/                      # Bookmarked answers and research notes
+│   │   │   ├── sources/                    # Source Library of official Acts and document reader
+│   │   │   ├── trash/                      # User recovery view for soft-deleted chats
+│   │   │   └── ChatScreen.tsx              # Dual-jurisdiction chat workspace with citation drawer
+│   │   ├── auth/                           # Google OAuth callback handler
+│   │   ├── credits/                        # Attribution and credits page
+│   │   ├── privacy/                        # Public Privacy Policy page
+│   │   ├── terms/                          # Public Terms of Use page
+│   │   ├── layout.tsx                      # Root HTML layout and theme initialization
+│   │   └── page.tsx                        # Public landing page
+│   ├── components/
+│   │   ├── AppShell.tsx                    # Client layout shell toggling TopMenuBar by pathname
+│   │   └── ...                             # Reusable UI components (chat, landing, legal, navigation)
+│   ├── content/                            # Static content modules, legal config, registries, and SVG art
+│   ├── lib/                                # Shared utilities, AI pipeline (src/lib/ai/answer.ts), chunker, Supabase clients
+│   └── types/                              # TypeScript types for chat, answers, admin, herbs, and requests
+├── .env.example                            # Template listing required environment variable names
+├── package.json                            # Dependencies and npm scripts (dev, build, start, lint)
+├── vercel.json                             # Daily cron schedule for /api/cron/purge-deleted-accounts
+└── README.md                               # Project documentation
 ```
 
 ---
@@ -226,6 +289,8 @@ ip-sakti-sahayak/
 - [x] Ask Sahayak chat with verbatim statutory citations
 - [x] Confidence labels (High, Medium, Low) displayed only on source-cited answers
 - [x] Dual-jurisdiction partition (India vs. International)
+- [x] Section-level source chunking with footnoted-heading handling
+- [x] Resilient multi-model Gemini fallback chain
 - [x] Classify My Product regulatory decision tree
 - [x] Source Library with readable statutory texts
 - [x] Saved Answers notebook with custom research notes
@@ -235,6 +300,7 @@ ip-sakti-sahayak/
 - [x] Human-facilitator escalation workflow (`My Requests` & `Admin Requests`)
 - [x] Tamper-proof server-side daily question limiting (`consume_question` RPC)
 - [x] Dedicated Privacy Policy, Terms of Use, and consent gate (`/privacy`, `/terms`, `/app/accept`)
+- [x] Account deletion with 30-day grace period and daily purge cron job
 - [x] Admin document library with PDF extraction, preview, version archiving, and trash recovery
 - [x] Adaptive light and dark theme support
 - [ ] Ingestion of additional Acts, regulatory notifications, and international treaties
@@ -247,7 +313,7 @@ ip-sakti-sahayak/
 
 ## ⚠️ Known Limitations
 
-- **Preview AI Models:** The Gemini generation models currently used (`gemini-3.1-flash-lite-preview` and `gemini-3-flash-preview`) are preview versions that Google may rename, update, or retire.
+- **Preview AI Models:** The Gemini generation models currently used (`gemini-3.1-flash-lite-preview` and `gemini-3-flash-preview` in the fallback chain) are preview versions that Google may rename, update, or retire.
 - **Free-Tier & Daily Usage Limits:** Usage is subject to Gemini API rate/quota limits as well as the app's daily per-user question limit (`20` questions/day by default, resetting at midnight IST).
 - **Informational Only:** Answers are information, not legal advice, and depend strictly on the statutory documents currently indexed in the database.
 

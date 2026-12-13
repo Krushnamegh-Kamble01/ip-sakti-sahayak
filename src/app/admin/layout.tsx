@@ -24,12 +24,16 @@ export default async function AdminLayout({
     redirect("/app");
   }
 
-  // The admin account follows the same terms acceptance rule
+  // The admin account follows the same deletion-pending and terms acceptance rules
   const { data: profile } = await supabase
     .from("profiles")
-    .select("accepted_terms_version")
+    .select("accepted_terms_version, deletion_requested_at")
     .eq("id", user.id)
     .maybeSingle();
+
+  if (profile?.deletion_requested_at) {
+    redirect("/app/deletion-pending");
+  }
 
   if (profile?.accepted_terms_version !== LEGAL_VERSION) {
     redirect("/app/accept");

@@ -64,18 +64,38 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Terms acceptance enforcement for signed-in users on /app and /admin routes
+  // Account deletion & terms acceptance enforcement for signed-in users on /app and /admin routes
   if (
     user &&
     (request.nextUrl.pathname.startsWith("/app") ||
       request.nextUrl.pathname.startsWith("/admin"))
   ) {
     const isAcceptPage = request.nextUrl.pathname.startsWith("/app/accept");
+    const isDeletionPage = request.nextUrl.pathname.startsWith(
+      "/app/deletion-pending"
+    );
     const { data: profile } = await supabase
       .from("profiles")
-      .select("accepted_terms_version")
+      .select("accepted_terms_version, deletion_requested_at")
       .eq("id", user.id)
       .maybeSingle();
+
+    const isDeletionPending = Boolean(profile?.deletion_requested_at);
+
+    if (isDeletionPending) {
+      if (!isDeletionPage) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/app/deletion-pending";
+        return NextResponse.redirect(url);
+      }
+      return supabaseResponse;
+    }
+
+    if (isDeletionPage) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/app";
+      return NextResponse.redirect(url);
+    }
 
     const hasAcceptedTerms = profile?.accepted_terms_version === LEGAL_VERSION;
 

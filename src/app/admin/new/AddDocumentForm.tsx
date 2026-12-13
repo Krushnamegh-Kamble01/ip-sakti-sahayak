@@ -664,7 +664,7 @@ export default function AddDocumentForm({
                         className="px-3 py-1.5 rounded-lg bg-[var(--color-warning-pill-bg)] border border-[var(--color-warning-pill-border)] text-[0.875rem] font-medium text-[var(--color-warning-pill-text)] shadow-2xs break-words max-w-full"
                       >
                         <strong>{sc.section_ref}</strong> ({sc.charCount} chars):{" "}
-                        <span className="font-mono text-[0.8125rem] opacity-80">
+                        <span className="font-mono text-[0.8125rem] opacity-80 break-words">
                           &quot;{sc.preview}&quot;
                         </span>
                       </div>

@@ -175,7 +175,10 @@ export function extractTableOfContents(
   rawText: string,
   docType?: string
 ): Map<string, TocEntry> | null {
-  const text = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const text = rawText
+    .replace(/\u00a0/g, " ")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
   const tocStartMatch =
     /(?:^|\n)[ \t]*(?:ARRANGEMENT\s+OF\s+(?:SECTIONS|RULES|ARTICLES|CLAUSES)|TABLE\s+OF\s+CONTENTS|CONTENTS\b)/i.exec(
       text
@@ -425,7 +428,10 @@ export function headingsMatch(
  * on their own lines.
  */
 export function cleanLegalText(rawText: string): string {
-  let text = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  let text = rawText
+    .replace(/\u00a0/g, " ")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
 
   // 1. Remove IndiaCode watermarks, site URLs, digital india banners
   text = text.replace(
@@ -526,21 +532,31 @@ export function joinBrokenPdfLines(text: string): string {
         /^\([0-9a-zA-Z]+\)/.test(nextLine) || // (1), (2), (a), (b), (i), (iv), (p), (ia)
         /^[a-z0-9]+\)/i.test(nextLine); // 1), a), etc.
 
+      // Unmistakable statutory section heading: e.g. "37. Meaning of applying geographical indications.—..."
+      // Never glue a line like this onto the previous line even if the previous line ended with a preposition/dash/colon.
+      const isExplicitStatutoryHeading =
+        /^(?:\d*[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+(?:\d+[ \t]*\[|\[)?|[ \t]*\d*[ \t]*\[)[A-Z\[][^\n]*(?:[—–]|--|(?:\.\s*-\s+))/.test(
+          nextLine
+        );
+
       // Avoid mistaking mid-sentence cross-references like "under section\n64" or "under sub-section\n(1)" for a new heading
       const isCrossReferenceContinuation =
-        /(?:sub-section|sub-clause|section|clause|rule|article|paragraph|under|of|in|by|to|for|with|against|from|and|or|as|per|into|upon|within|pursuant\s+to|regarding|re)\s*$/i.test(
+        !isExplicitStatutoryHeading &&
+        (/(?:sub-section|sub-clause|section|clause|rule|article|paragraph|under|of|in|by|to|for|with|against|from|and|or|as|per|into|upon|within|pursuant\s+to|regarding|re)\s*$/i.test(
           currentLine
-        ) || /^[a-z]/.test(nextLine);
+        ) ||
+          /^[a-z]/.test(nextLine));
 
       // Provision headings must be capitalized and not mid-sentence continuations
       const isProvisionHeading =
-        !isCrossReferenceContinuation &&
-        (/^(?:\d*[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+|[ \t]*\d*[ \t]*\[)/.test(
-          nextLine
-        ) ||
-          /^(?:Section|Sec\.|Rule|Article|Art\.|Schedule|Order|Chapter|Part)\b/.test(
+        isExplicitStatutoryHeading ||
+        (!isCrossReferenceContinuation &&
+          (/^(?:\d*[ \t]*\[)?[ \t]*\d+[A-Za-z]?\.(?:[ \t]+|[ \t]*\d*[ \t]*\[)/.test(
             nextLine
-          ));
+          ) ||
+            /^(?:Section|Sec\.|Rule|Article|Art\.|Schedule|Order|Chapter|Part)\b/.test(
+              nextLine
+            )));
 
       const isStatutoryBlock =
         /^(?:Provided\s+(?:that|further)|Explanation|Illustration|Exception)\b/i.test(
@@ -1736,18 +1752,22 @@ export function computeDocumentQualityWarnings(
     }
   }
 
-  // 2. Short chunks (< 100 characters and not marked omitted or repealed)
+  // 2. Short chunks (< 100 characters and not marked omitted/repealed or a complete short statutory section)
   for (const chunk of chunks) {
     const text = chunk.content.trim();
     if (text.length < 100) {
       const isOmittedOrRepealed =
         /omitted|repealed/i.test(chunk.section_ref) ||
         /\[(?:omitted|repealed)\]|\b(?:omitted\s+by|repealed\s+by)\b/i.test(text);
-      if (!isOmittedOrRepealed) {
+      const isCompleteShortSection =
+        text.length >= 60 &&
+        /[—–]|--/.test(text) &&
+        /[.?!]["')\]]*$/.test(text);
+      if (!isOmittedOrRepealed && !isCompleteShortSection) {
         shortChunks.push({
           section_ref: chunk.section_ref,
           charCount: text.length,
-          preview: text.replace(/\s+/g, " ").slice(0, 60),
+          preview: text.replace(/\s+/g, " "),
         });
       }
     }

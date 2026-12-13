@@ -596,13 +596,13 @@ export default function ChatScreen({
       {/* ── Main Chat Area ───────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col h-full min-w-0 relative">
         {/* Top Header with Hamburger and Always-visible Jurisdiction Switch */}
-        <header className="w-full shrink-0 border-b border-[var(--color-border)] bg-[var(--color-ivory)]/95 backdrop-blur-2xs px-4 sm:px-6 py-3 flex items-center justify-between gap-4 z-20">
-          <div className="flex items-center gap-3">
+        <header className="w-full shrink-0 border-b border-[var(--color-border)] bg-[var(--color-ivory)]/95 backdrop-blur-2xs px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 z-20">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               id="mobile-menu-btn"
               onClick={() => setIsMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg border border-[var(--color-border)] text-[var(--color-ink)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
+              className="lg:hidden shrink-0 p-1.5 rounded-lg border border-[var(--color-border)] text-[var(--color-ink)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
               aria-label="Open chat history menu"
             >
               <svg
@@ -621,14 +621,14 @@ export default function ChatScreen({
               </svg>
             </button>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <span className="font-heading text-lg sm:text-xl font-bold tracking-tight text-[var(--color-ink)] block truncate">
                 {activeChatTitle}
               </span>
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center gap-2">
+          <div className="w-full sm:w-auto shrink-0 flex items-center sm:justify-end gap-2">
             <JurisdictionSwitch
               value={jurisdiction}
               onChange={(next) => setJurisdiction(next)}

@@ -20,7 +20,7 @@ export default function JurisdictionSwitch({
     <div
       role="region"
       aria-label="Legal Jurisdiction Selection"
-      className="inline-flex items-center gap-1 p-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs shrink-0 max-w-full"
+      className="flex w-full sm:inline-flex sm:w-auto items-center gap-1 p-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs shrink-0 max-w-full"
     >
       <span className="text-[0.75rem] font-semibold uppercase tracking-wider text-[var(--color-muted)] px-2 select-none hidden md:inline-block">
         Jurisdiction:
@@ -33,8 +33,8 @@ export default function JurisdictionSwitch({
         onClick={() => onChange("india")}
         aria-pressed={isIndia}
         className={`
-          relative inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-[0.9375rem] font-medium rounded-full
-          transition-all duration-150 cursor-pointer select-none leading-none
+          relative flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 sm:py-1.5 text-[0.9375rem] font-medium rounded-full
+          transition-all duration-150 cursor-pointer select-none leading-none whitespace-nowrap
           ${
             isIndia
               ? "bg-[var(--color-ivory)] text-[var(--color-ink)] border border-[var(--color-gold)] font-semibold shadow-2xs"
@@ -61,8 +61,8 @@ export default function JurisdictionSwitch({
         onClick={() => onChange("international")}
         aria-pressed={isIntl}
         className={`
-          relative inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-[0.9375rem] font-medium rounded-full
-          transition-all duration-150 cursor-pointer select-none leading-none
+          relative flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 sm:py-1.5 text-[0.9375rem] font-medium rounded-full
+          transition-all duration-150 cursor-pointer select-none leading-none whitespace-nowrap
           ${
             isIntl
               ? "bg-[var(--color-ivory)] text-[var(--color-ink)] border border-[var(--color-gold)] font-semibold shadow-2xs"

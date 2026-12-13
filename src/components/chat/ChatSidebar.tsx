@@ -149,16 +149,16 @@ export default function ChatSidebar({
                   </span>
                 </div>
 
-                {/* Delete button: visible on hover or active */}
+                {/* Delete button: always visible on touch/mobile, hover-only on desktop for inactive chats */}
                 <button
                   type="button"
                   id={`delete-chat-${chat.id}`}
                   onClick={(e) => onDeleteChat(chat.id, e)}
                   className={`
-                    p-1.5 rounded-lg transition-colors
+                    shrink-0 inline-flex items-center justify-center min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 rounded-lg transition-colors
                     text-[var(--color-muted)] hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 dark:hover:text-red-400
-                    cursor-pointer
-                    ${isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"}
+                    cursor-pointer opacity-100
+                    ${isActive ? "lg:opacity-100" : "lg:opacity-0 lg:group-hover:opacity-100"}
                   `}
                   title="Move to trash"
                   aria-label={`Move chat ${chat.title} to trash`}

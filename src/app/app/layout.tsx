@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import TopMenuBar, { type TopMenuBarUser } from "@/components/TopMenuBar";
+import AppShell from "@/components/AppShell";
 import { LEGAL_VERSION } from "@/content/legalConfig";
 
 export default async function AppLayout({
@@ -21,31 +22,35 @@ export default async function AppLayout({
   const headersList = await headers();
   const pathname = headersList.get("x-pathname") || "";
   const isAcceptPage = pathname.startsWith("/app/accept");
+  const isDeletionPage = pathname.startsWith("/app/deletion-pending");
 
-  // Fetch the signed-in user's accepted terms version from profiles
+  // Fetch the signed-in user's accepted terms version & deletion status from profiles
   const { data: profile } = await supabase
     .from("profiles")
-    .select("accepted_terms_version")
+    .select("accepted_terms_version, deletion_requested_at")
     .eq("id", user.id)
     .maybeSingle();
 
-  const hasAcceptedTerms = profile?.accepted_terms_version === LEGAL_VERSION;
+  const isDeletionPending = Boolean(profile?.deletion_requested_at);
 
-  if (!hasAcceptedTerms && !isAcceptPage) {
-    redirect("/app/accept");
-  }
+  if (isDeletionPending) {
+    if (!isDeletionPage) {
+      redirect("/app/deletion-pending");
+    }
+  } else {
+    if (isDeletionPage) {
+      redirect("/app");
+    }
 
-  if (hasAcceptedTerms && isAcceptPage) {
-    redirect("/app");
-  }
+    const hasAcceptedTerms = profile?.accepted_terms_version === LEGAL_VERSION;
 
-  // On the terms acceptance page, render focused layout without the app TopMenuBar
-  if (isAcceptPage) {
-    return (
-      <div className="min-h-dvh flex flex-col bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans">
-        {children}
-      </div>
-    );
+    if (!hasAcceptedTerms && !isAcceptPage) {
+      redirect("/app/accept");
+    }
+
+    if (hasAcceptedTerms && isAcceptPage) {
+      redirect("/app");
+    }
   }
 
   const name =
@@ -82,11 +87,8 @@ export default async function AppLayout({
   };
 
   return (
-    <div className="h-dvh flex flex-col overflow-hidden bg-[var(--color-ivory)] text-[var(--color-ink)] font-sans">
-      <TopMenuBar user={userData} />
-      <div data-slot="app-scroll-container" className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-        {children}
-      </div>
-    </div>
+    <AppShell topBar={<TopMenuBar user={userData} />}>
+      {children}
+    </AppShell>
   );
 }

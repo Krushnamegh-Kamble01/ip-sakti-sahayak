@@ -87,7 +87,7 @@ const MAX_TOTAL_RETRY_WAIT_MS = 20000;
  * Kept high enough so long sections (e.g. Patents Act Section 3) are not cut off,
  * while citations still store and display the full original passage.
  */
-const MAX_PROMPT_CHUNK_LENGTH = 4000;
+const MAX_PROMPT_CHUNK_LENGTH = 8000;
 
 /**
  * Helper to sleep for backoff retries.

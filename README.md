@@ -10,13 +10,15 @@
 [![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Gemini API](https://img.shields.io/badge/Gemini_API-8E75C4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
-[![Status: In development](https://img.shields.io/badge/Status-In_Development-amber?style=for-the-badge)](#roadmap)
+[![Status: Live (Beta)](https://img.shields.io/badge/Status-Live_%28Beta%29-brightgreen?style=for-the-badge)](#roadmap)
 
 </div>
 
 ---
 
 **IP-SAKTI Sahayak** is a source-cited legal and regulatory assistant built for Ayurveda practitioners, startups, researchers, and growers working with traditional knowledge. It answers questions in plain language using only official statutory texts and regulatory guidelines, naming the exact section or rule while keeping Indian and International legal frameworks strictly separate.
+
+**Live Demo:** PASTE-YOUR-LIVE-ADDRESS
 
 ---
 
@@ -235,6 +237,22 @@ Open http://localhost:3000 in your browser.
 
 ---
 
+## ☁️ Deployment
+
+- **Automatic Vercel Hosting:** The application is hosted on Vercel and deploys automatically on every push to the `main` branch.
+- **Vercel Environment Variables:** Configure these environment variable names in your Vercel project settings (same list as in Getting Started):
+  - `NEXT_PUBLIC_SUPABASE_URL`
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  - `GEMINI_API_KEY`
+  - `ADMIN_EMAIL`
+  - `DAILY_QUESTION_LIMIT`
+  - `SUPABASE_SERVICE_ROLE_KEY`
+  - `CRON_SECRET`
+- **Supabase OAuth Callback:** In Supabase Authentication URL Configuration, set the live Site URL and add the exact full callback path ``https://<your-domain>/auth/callback`` to Redirect URLs (any mismatch causes silent login failures).
+- **Daily Purge Cron:** The scheduled account-purge job is configured in `vercel.json` to run once per day and is protected by `CRON_SECRET`.
+
+---
+
 ## 📁 Project Structure
 
 ```text
@@ -303,8 +321,12 @@ ip-sakti-sahayak/
 - [x] Account deletion with 30-day grace period and daily purge cron job
 - [x] Admin document library with PDF extraction, preview, version archiving, and trash recovery
 - [x] Adaptive light and dark theme support
-- [ ] Ingestion of additional Acts, regulatory notifications, and international treaties
-- [ ] Production deployment on custom domain
+- [x] Production deployment on Vercel
+- [ ] Trade Marks Act, Designs Act, Copyright Act, and Plant Varieties Act
+- [ ] Drugs and Cosmetics Rules, 1945 and New Drugs and Clinical Trials Rules, 2019
+- [ ] 2024 Patent Rules and Biological Diversity Rules
+- [ ] Paid Gemini API plan with a budget cap
+- [ ] Ingestion of additional regulatory notifications and international treaties
 - [ ] Multilingual answers via Bhashini
 - [ ] Voice query input and audio read-aloud support
 - [ ] Traditional knowledge regulatory knowledge graph
@@ -313,8 +335,8 @@ ip-sakti-sahayak/
 
 ## ⚠️ Known Limitations
 
-- **Preview AI Models:** The Gemini generation models currently used (`gemini-3.1-flash-lite-preview` and `gemini-3-flash-preview` in the fallback chain) are preview versions that Google may rename, update, or retire.
-- **Free-Tier & Daily Usage Limits:** Usage is subject to Gemini API rate/quota limits as well as the app's daily per-user question limit (`20` questions/day by default, resetting at midnight IST).
+- **Preview AI Models & Free-Tier Quotas:** The Gemini generation models currently used (`gemini-3.1-flash-lite-preview`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, and `gemini-3-flash-preview` in the fallback chain) are preview versions, and Gemini free-tier quotas can cause temporary "busy" messages during peak demand. Answers are also subject to the app's daily per-user question limit (`20` questions/day by default, resetting at midnight IST).
+- **Current Statutory Coverage:** The indexed library currently covers the Patents Act, Biological Diversity Act, Geographical Indications Act, Drugs and Cosmetics Act, and Drugs and Magic Remedies Act, with additional Acts and rules planned.
 - **Informational Only:** Answers are information, not legal advice, and depend strictly on the statutory documents currently indexed in the database.
 
 ---

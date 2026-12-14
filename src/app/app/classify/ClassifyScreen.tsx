@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   QUESTION_TREE,
   CATEGORY_DESCRIPTIONS,
+  CATEGORY_EXPLANATION_TOPICS,
   type ProductResult,
   type QuestionNode,
   type QuestionOption,
@@ -31,6 +32,92 @@ interface ClassifyScreenProps {
     name: string;
     email: string;
   };
+}
+
+interface ExplanationPart {
+  heading?: string;
+  body: string;
+}
+
+/**
+ * Splits a multi-topic Classify explanation into separate blocks (heading + body)
+ * using explicit "## Heading" markers or known topic titles for the category,
+ * so parts never run together even if the model omits line breaks.
+ */
+function parseExplanationParts(
+  rawText: string,
+  category: ProductResult
+): ExplanationPart[] {
+  const text = rawText.trim();
+  if (!text) return [];
+
+  const topicTitles = (CATEGORY_EXPLANATION_TOPICS[category] || []).map((t) =>
+    t.topic.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  );
+
+  const parts: ExplanationPart[] = [];
+
+  // Match either markdown "## Heading" lines OR known topic headings (with optional ** or :)
+  // preceded by start-of-text, newline, or sentence-ending punctuation.
+  const topicPattern =
+    topicTitles.length > 0
+      ? `(?:^|\\n|(?<=[.!?])\\s+)(?:#{1,3}[ \\t]*|\\*\\*)?(${topicTitles.join(
+          "|"
+        )})(?:\\*\\*)?[ \\t]*:?(?:[ \\t]*\\n|[ \\t]+)`
+      : "";
+
+  const headingRegex = topicPattern
+    ? new RegExp(
+        `(?:^|\\n)#{1,3}[ \\t]*([^\\n]+)\\n+|${topicPattern}`,
+        "gi"
+      )
+    : /(?:^|\n)#{1,3}[ \t]*([^\n]+)\n+/g;
+
+  const matches: Array<{ index: number; end: number; heading: string }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = headingRegex.exec(text)) !== null) {
+    const heading = (m[1] || m[2] || "")
+      .replace(/^#+\s*/, "")
+      .replace(/\*\*/g, "")
+      .replace(/:$/, "")
+      .trim();
+    if (heading) {
+      matches.push({
+        index: m.index,
+        end: m.index + m[0].length,
+        heading,
+      });
+    }
+  }
+
+  if (matches.length === 0) {
+    return text
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((body) => ({ body }));
+  }
+
+  // Any intro text before the first heading
+  const intro = text.slice(0, matches[0].index).trim();
+  if (intro) {
+    parts.push({ body: intro });
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const curr = matches[i];
+    const nextStart = i + 1 < matches.length ? matches[i + 1].index : text.length;
+    const body = text
+      .slice(curr.end, nextStart)
+      .replace(/^\s*[-—:]\s*/, "")
+      .trim();
+    parts.push({
+      heading: curr.heading,
+      body,
+    });
+  }
+
+  return parts.filter((p) => p.heading || p.body);
 }
 
 export default function ClassifyScreen({ user }: ClassifyScreenProps) {
@@ -132,6 +219,32 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
     } else if (option.nextQuestionId) {
       // Move to next question along the deterministic branch
       setHistory((prev) => [...prev, option.nextQuestionId!]);
+    }
+  };
+
+  // Retry fetching explanation for the current classification without resetting answers
+  const handleRetryExplanation = async () => {
+    if (!classificationResult) return;
+    setIsLoadingExplanation(true);
+    try {
+      const res = await classifyAndExplainAction({
+        answers,
+        category: classificationResult.category,
+      });
+      setClassificationResult(res);
+    } catch (err) {
+      console.error("Classification retry error:", err);
+      setClassificationResult({
+        success: false,
+        category: classificationResult.category,
+        explanation: null,
+        citations: [],
+        confidence: null,
+        noSourcesFound: false,
+        error: MSG_GENERIC_ERROR,
+      });
+    } finally {
+      setIsLoadingExplanation(false);
     }
   };
 
@@ -280,6 +393,43 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
               )}
             </div>
 
+            {/* Prior art check callout for Classical (generic) medicine only */}
+            {classificationResult.category === "Classical (generic) medicine" && (
+              <div className="p-5 sm:p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-gold)]/60 space-y-2 shadow-2xs">
+                <div className="flex items-center gap-2.5">
+                  <svg
+                    className="w-5 h-5 text-[var(--color-gold)] shrink-0"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                    />
+                  </svg>
+                  <h3 className="font-heading text-lg sm:text-xl font-semibold text-[var(--color-ink)]">
+                    Prior art check
+                  </h3>
+                </div>
+                <p className="text-[1rem] text-[var(--color-ink)] leading-relaxed">
+                  Before any patent or product claim, search the Traditional Knowledge Digital Library at{" "}
+                  <a
+                    href="https://www.tkdl.res.in"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[var(--color-gold)] underline hover:opacity-80"
+                  >
+                    tkdl.res.in
+                  </a>{" "}
+                  to see whether the formulation is already documented.
+                </p>
+              </div>
+            )}
+
             {/* Special Callout for "Needs a closer look" */}
             {classificationResult.category === "Needs a closer look" && (
               <div className="p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-gold)]/60 space-y-4 shadow-2xs">
@@ -318,6 +468,7 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
             {/* Statutory Legal & Regulatory Explanation */}
             {(() => {
               const isDailyLimit =
+                Boolean(classificationResult.limitExceeded) ||
                 classificationResult.explanation === MSG_DAILY_QUOTA_EXHAUSTED ||
                 classificationResult.error === MSG_DAILY_QUOTA_EXHAUSTED;
 
@@ -326,8 +477,11 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
                 classificationResult.error === MSG_RATE_LIMITED_OR_BUSY;
 
               const isGenericError =
-                classificationResult.explanation === MSG_GENERIC_ERROR ||
-                classificationResult.error === MSG_GENERIC_ERROR;
+                !isDailyLimit &&
+                !isBusyLimit &&
+                (classificationResult.explanation === MSG_GENERIC_ERROR ||
+                  classificationResult.error === MSG_GENERIC_ERROR ||
+                  (!classificationResult.explanation && !classificationResult.noSourcesFound));
 
               return (
                 <div className="p-6 sm:p-8 rounded-3xl border border-[var(--color-border)] bg-[var(--color-ivory)] space-y-6 shadow-2xs">
@@ -405,24 +559,55 @@ export default function ClassifyScreen({ user }: ClassifyScreenProps) {
                       </p>
                     </div>
                   ) : isGenericError ? (
-                    /* Generic Error notice */
-                    <div className="p-5 sm:p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink)] space-y-2">
-                      <div className="flex items-center gap-2.5 text-[var(--color-muted)] font-semibold text-[0.9375rem] uppercase tracking-wider">
-                        <svg className="w-5 h-5 shrink-0 text-[var(--color-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                        </svg>
-                        <span>Notice</span>
+                    /* Generic Error notice with Try again button */
+                    <div className="p-5 sm:p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink)] space-y-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2.5 text-[var(--color-muted)] font-semibold text-[0.9375rem] uppercase tracking-wider">
+                          <svg className="w-5 h-5 shrink-0 text-[var(--color-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                          </svg>
+                          <span>Notice</span>
+                        </div>
+                        <p className="text-[1rem] sm:text-[1.0625rem] text-[var(--color-ink)] leading-relaxed font-sans">
+                          {MSG_GENERIC_ERROR}
+                        </p>
                       </div>
-                      <p className="text-[1rem] sm:text-[1.0625rem] text-[var(--color-ink)] leading-relaxed font-sans">
-                        {MSG_GENERIC_ERROR}
-                      </p>
+                      <div>
+                        <button
+                          type="button"
+                          id="classify-retry-btn"
+                          onClick={handleRetryExplanation}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--color-gold)] bg-[var(--color-ivory)] hover:bg-[var(--color-surface-hover)] text-[1rem] font-semibold text-[var(--color-ink)] transition-colors cursor-pointer"
+                        >
+                          Try again
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <>
-                      {/* Normal Explanation Text */}
+                      {/* Normal Explanation Text (structured per-topic blocks) */}
                       {classificationResult.explanation ? (
-                        <div className="text-[1.0625rem] leading-[1.7] text-[var(--color-ink)] whitespace-pre-wrap select-text font-serif">
-                          {classificationResult.explanation}
+                        <div className="space-y-5">
+                          {parseExplanationParts(
+                            classificationResult.explanation,
+                            classificationResult.category
+                          ).map((part, idx) => (
+                            <div
+                              key={idx}
+                              className="p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)]/80 space-y-2 shadow-2xs"
+                            >
+                              {part.heading && (
+                                <h3 className="font-heading text-lg sm:text-xl font-semibold text-[var(--color-ink)] leading-snug">
+                                  {part.heading}
+                                </h3>
+                              )}
+                              {part.body && (
+                                <p className="text-[1rem] sm:text-[1.0625rem] leading-[1.7] text-[var(--color-ink)] whitespace-pre-wrap select-text font-serif">
+                                  {part.body}
+                                </p>
+                              )}
+                            </div>
+                          ))}
                         </div>
                       ) : classificationResult.noSourcesFound ? (
                         <div className="p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] text-[1rem] text-[var(--color-muted)] leading-relaxed">

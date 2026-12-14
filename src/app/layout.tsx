@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 
@@ -20,6 +20,10 @@ export const metadata: Metadata = {
   title: "IP Sakti Sahayak",
   description:
     "Your intelligent companion for intellectual property research and guidance.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#1f2a24",
 };
 
 export default function RootLayout({

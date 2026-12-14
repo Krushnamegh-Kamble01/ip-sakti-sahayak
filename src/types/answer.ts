@@ -42,6 +42,7 @@ export interface AskQuestionResult {
   error?: string;
   limitExceeded?: boolean;
   remainingQuestions?: number;
+  noSourcesFound?: boolean;
 }
 
 // Re-export common types for convenience in consumers

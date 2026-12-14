@@ -196,44 +196,155 @@ export const QUESTION_TREE: Record<number, QuestionNode> = {
   },
 };
 
+export interface TopicSubQuery {
+  topic: string;
+  query: string;
+}
+
 /**
- * Fixed internal questions used to retrieve authoritative statutory requirements
- * for each classified category from Indian legal sources.
+ * Focused per-topic sub-queries used to retrieve authoritative statutory provisions
+ * across all relevant Indian Acts for each classified category.
  */
-export const CATEGORY_EXPLANATION_QUERIES: Record<ProductResult, string> = {
-  "Classical (generic) medicine":
-    "What does Indian law require for a Classical (generic) medicine Ayurvedic product, covering patentability under Section 3(p) of the Patents Act, biodiversity access and benefit sharing (ABS) under the Biological Diversity Act, and drug licensing under the Drugs and Cosmetics Act?",
-  "Phytopharmaceutical":
-    "What does Indian law require for a Phytopharmaceutical drug, covering patentability of purified fractions, clinical trial requirements under the Drugs and Cosmetics Rules, and biodiversity access and benefit sharing (ABS) approval from the National Biodiversity Authority?",
-  "New / non-classical drug":
-    "What does Indian law require for a New / non-classical Ayurvedic drug, covering patentability, CDSCO clinical trial safety proof, state licensing, and biodiversity access and benefit sharing (ABS)?",
-  "Patent or proprietary medicine":
-    "What does Indian law require for a Patent or proprietary medicine Ayurvedic product under Section 3(h) of the Drugs and Cosmetics Act, covering patentability restrictions under Section 3(p), State Licensing Authority rules, and State Biodiversity Board access and benefit sharing (ABS)?",
-  "Ayurveda Aahar / nutraceutical":
-    "What does Indian law require for an Ayurveda Aahar / nutraceutical product under FSSAI (Ayurveda Aahar) Regulations, 2022, covering permissible dietary ingredients, prohibition of disease claims, labeling requirements, and National Biodiversity Authority compliance?",
-  "Cosmetic":
-    "What does Indian law require for an Ayurvedic cosmetic product, covering licensing under the Drugs and Cosmetics Rules, labeling standards, prohibition of therapeutic claims, and biodiversity access and benefit sharing (ABS)?",
-  "Needs a closer look":
-    "What does Indian law require for borderline or nuanced Ayurvedic formulations, covering the distinction between cosmetics, food, and proprietary ASU drugs, Section 3(p) traditional knowledge patent bars, and biodiversity access and benefit sharing (ABS)?",
+export const CATEGORY_EXPLANATION_TOPICS: Record<ProductResult, TopicSubQuery[]> = {
+  "Classical (generic) medicine": [
+    {
+      topic: "Patentability & Traditional Knowledge",
+      query:
+        "What does Section 3(p) of the Patents Act, 1970 say about patentability of traditional knowledge and classical Ayurvedic formulations?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What are the Biological Diversity Act, 2002 requirements for prior intimation to the State Biodiversity Board by Indian entities and National Biodiversity Authority (NBA) approval for foreign entities when using biological resources?",
+    },
+    {
+      topic: "Drug Licensing & Manufacture",
+      query:
+        "What are the licensing and manufacturing requirements for Ayurvedic, Siddha and Unani (ASU) drugs under Chapter IVA and the First Schedule of the Drugs and Cosmetics Act, 1940?",
+    },
+  ],
+  "Phytopharmaceutical": [
+    {
+      topic: "Patentability of Purified Fractions & Processes",
+      query:
+        "What does the Patents Act, 1970 require for patentability of isolated, purified or standardized plant fractions and extraction processes, including Section 3(d), Section 3(e), and Section 3(p)?",
+    },
+    {
+      topic: "Drug Approval & Clinical Evaluation",
+      query:
+        "What are the regulatory approval, safety, and clinical trial requirements for phytopharmaceutical drugs under the Drugs and Cosmetics Act, 1940 and Rules?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What prior intimation or approval is required under the Biological Diversity Act, 2002 from the State Biodiversity Board or National Biodiversity Authority for commercial utilization of biological resources?",
+    },
+  ],
+  "New / non-classical drug": [
+    {
+      topic: "Patentability & Exclusions",
+      query:
+        "What are the patentability requirements and exclusions under Section 3 of the Patents Act, 1970 for new herbal combinations, novel indications, or modified Ayurvedic formulations?",
+    },
+    {
+      topic: "Drug Safety, Clinical Trials & Licensing",
+      query:
+        "What safety, efficacy, clinical trial, and licensing requirements apply to non-classical or new Ayurvedic, Siddha and Unani drugs under the Drugs and Cosmetics Act, 1940 and Rules?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What prior intimation to the State Biodiversity Board or approval from the National Biodiversity Authority is required under the Biological Diversity Act, 2002 for researching and commercializing biological resources?",
+    },
+  ],
+  "Patent or proprietary medicine": [
+    {
+      topic: "ASU Proprietary Medicine Licensing",
+      query:
+        "What does Section 3(h) and Chapter IVA of the Drugs and Cosmetics Act, 1940 require for patent or proprietary Ayurvedic, Siddha and Unani medicines manufactured from First Schedule ingredients?",
+    },
+    {
+      topic: "Patentability Restrictions",
+      query:
+        "How does Section 3(p) of the Patents Act, 1970 apply to proprietary formulations derived from traditional knowledge or known Ayurvedic ingredients?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What are the Biological Diversity Act, 2002 prior intimation and access and benefit sharing (ABS) obligations for commercial use of Indian biological resources?",
+    },
+  ],
+  "Ayurveda Aahar / nutraceutical": [
+    {
+      topic: "Ayurveda Aahar Standards & Claims",
+      query:
+        "What does the Food Safety and Standards (Ayurveda Aahar) Regulations, 2022 require regarding permissible ingredients, labeling, and prohibition of disease treatment or cure claims?",
+    },
+    {
+      topic: "Boundary with Ayurvedic Drugs",
+      query:
+        "How does the Drugs and Cosmetics Act, 1940 distinguish Ayurvedic, Siddha and Unani drugs from food or dietary products under Section 3(a) and Chapter IVA?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What are the Biological Diversity Act, 2002 prior intimation and access and benefit sharing (ABS) duties when sourcing biological resources for food or nutraceutical products?",
+    },
+  ],
+  "Cosmetic": [
+    {
+      topic: "Cosmetic Definition & Standards",
+      query:
+        "How does the Drugs and Cosmetics Act, 1940 define cosmetics and regulate cosmetic manufacture, standards, and labeling?",
+    },
+    {
+      topic: "Prohibition of Therapeutic Claims",
+      query:
+        "When does a therapeutic or disease-treatment claim shift a herbal skin or hair product from a cosmetic to an Ayurvedic, Siddha or Unani drug under the Drugs and Cosmetics Act, 1940?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What prior intimation to the State Biodiversity Board or approval from the National Biodiversity Authority is required under the Biological Diversity Act, 2002 for commercial use of botanical ingredients in cosmetics?",
+    },
+  ],
+  "Needs a closer look": [
+    {
+      topic: "Drug, Food & Cosmetic Boundaries",
+      query:
+        "How do the Drugs and Cosmetics Act, 1940 and FSSAI Ayurveda Aahar Regulations, 2022 distinguish between Ayurvedic drugs, proprietary medicines, cosmetics, and food products?",
+    },
+    {
+      topic: "Patentability & Traditional Knowledge",
+      query:
+        "What does Section 3(p) of the Patents Act, 1970 state regarding traditional knowledge and patentability of herbal formulations?",
+    },
+    {
+      topic: "Biodiversity Approval & Prior Intimation",
+      query:
+        "What prior intimation and approval obligations apply under the Biological Diversity Act, 2002 for commercial utilization of biological resources?",
+    },
+  ],
 };
 
 /**
- * Short descriptive summaries for each product category.
+ * General plain-language descriptions for each product category.
+ * Specific statutory rules and citations are provided separately in the sourced explanation below.
  */
 export const CATEGORY_DESCRIPTIONS: Record<ProductResult, string> = {
   "Classical (generic) medicine":
-    "Classical Ayurvedic medicines are manufactured strictly according to the recipes and authoritative methods described in the First Schedule texts of the Drugs and Cosmetics Act, 1940. They are governed by classical licensing standards and non-patentable under Section 3(p).",
+    "Based on your answers, this product falls into the classical medicine category — a formulation prepared directly from an authoritative traditional recipe without modification.",
   "Phytopharmaceutical":
-    "Phytopharmaceuticals represent purified and standardized plant fractions with defined bioactive markers, subject to regulatory clinical evaluation and potential patentability for novel extraction processes.",
+    "Based on your answers, this product falls into the phytopharmaceutical category — a standardized, purified botanical extract or fraction with defined bioactive markers.",
   "New / non-classical drug":
-    "Products proposing novel indications, new dosage forms, or unprecedented herbal combinations that necessitate formal pharmacological and clinical safety validation before licensing.",
+    "Based on your answers, this product falls into the new or non-classical drug category — a medicinal formulation proposing a new use, ingredient, route, or dosage.",
   "Patent or proprietary medicine":
-    "Formulations containing ingredients mentioned in authoritative ASU texts but prepared according to proprietary or non-classical formulas, regulated under Section 3(h) of the Drugs and Cosmetics Act.",
+    "Based on your answers, this product falls into the patent or proprietary medicine category — a medicinal formulation using traditional ingredients in a proprietary or modified combination.",
   "Ayurveda Aahar / nutraceutical":
-    "Food or dietary products manufactured according to classical recipes or authoritative culinary traditions, regulated under FSSAI's dedicated Ayurveda Aahar Regulations, 2022 without medicinal disease claims.",
+    "Based on your answers, this product falls into the Ayurveda Aahar or nutraceutical category — a food or dietary product intended for general nourishment rather than treating a disease.",
   "Cosmetic":
-    "Topical formulations designed exclusively to clean, condition, or beautify skin, hair, or teeth, adhering to Ayurvedic cosmetic manufacturing standards without claiming treatment of medical conditions.",
+    "Based on your answers, this product falls into the cosmetic category — a topical product intended for cleansing, grooming, or beautifying without therapeutic claims.",
   "Needs a closer look":
-    "Your formulation or intended claims involve borderline nuances between food, cosmetic, and drug classifications that warrant specialized regulatory scrutiny before commercial manufacture.",
+    "Based on your answers, this product involves borderline or uncertain elements across categories and may benefit from a closer review before commercial launch.",
 };
 

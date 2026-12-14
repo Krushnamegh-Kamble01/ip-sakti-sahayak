@@ -1,9 +1,9 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { answerQuestion } from "@/lib/ai/answer";
+import { answerMultiTopicQuestion, MSG_GENERIC_ERROR } from "@/lib/ai/answer";
 import {
-  CATEGORY_EXPLANATION_QUERIES,
+  CATEGORY_EXPLANATION_TOPICS,
   type ProductResult,
 } from "@/lib/classificationTree";
 import type { CitationItem, ConfidenceLevel } from "@/types/chat";
@@ -30,7 +30,7 @@ export interface ClassifyResult {
 
 /**
  * Saves the completed classification to the "classifications" table and retrieves
- * an authoritative statutory explanation by reusing the existing answerQuestion pipeline.
+ * an authoritative statutory explanation by running per-topic sub-queries.
  */
 export async function classifyAndExplainAction({
   answers,
@@ -48,13 +48,18 @@ export async function classifyAndExplainAction({
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
+    console.error(
+      "[Classify Failure] Reason: User not signed in during classification action.",
+      authError?.message || ""
+    );
     return {
       success: false,
       category,
       explanation: null,
       citations: [],
       confidence: null,
-      error: "You must be signed in to classify a product.",
+      noSourcesFound: false,
+      error: MSG_GENERIC_ERROR,
     };
   }
 
@@ -70,15 +75,22 @@ export async function classifyAndExplainAction({
       });
 
     if (insertError) {
-      console.warn("[Classification] Failed to save to classifications table:", insertError.message);
+      console.warn(
+        "[Classify Failure] Reason: Failed saving record to classifications table:",
+        insertError.message
+      );
     }
   } catch (err) {
-    console.warn("[Classification] Error during classifications table insert:", err);
+    console.warn(
+      "[Classify Failure] Reason: Exception during classifications table insert:",
+      err instanceof Error ? err.message : "unknown"
+    );
   }
 
   // 3. Create a dedicated chat record to hold the explanation exchange
-  const fixedQuery = CATEGORY_EXPLANATION_QUERIES[category];
+  const topicSubQueries = CATEGORY_EXPLANATION_TOPICS[category];
   let createdChatId: string | undefined = undefined;
+  let chatCreateErrMsg = "";
 
   try {
     const { data: newChat, error: chatErr } = await supabase
@@ -94,31 +106,81 @@ export async function classifyAndExplainAction({
 
     if (!chatErr && newChat) {
       createdChatId = newChat.id;
+    } else {
+      chatCreateErrMsg = chatErr?.message || "no record returned";
     }
   } catch (err) {
-    console.warn("[Classification] Could not create classification chat record:", err);
+    chatCreateErrMsg = err instanceof Error ? err.message : "unknown exception";
   }
 
   if (!createdChatId) {
+    console.error(
+      "[Classify Failure] Reason: Could not create classification chat record:",
+      chatCreateErrMsg
+    );
     return {
-      success: true,
+      success: false,
       category,
       explanation: null,
       citations: [],
       confidence: null,
+      noSourcesFound: false,
+      error: MSG_GENERIC_ERROR,
+    };
+  }
+
+  // 4. Generate statutory explanation via parallel per-topic retrieval + merged generation
+  const answerResult = await answerMultiTopicQuestion({
+    chatId: createdChatId,
+    questionSummary: `Indian statutory requirements for: ${category}`,
+    topics: topicSubQueries,
+    jurisdiction: "india",
+  });
+
+  if (answerResult.limitExceeded) {
+    return {
+      success: true,
+      category,
+      chatId: createdChatId,
+      explanation: answerResult.assistantMessage?.content || null,
+      citations: [],
+      confidence: null,
+      limitExceeded: true,
+      remainingQuestions: 0,
+      noSourcesFound: false,
+    };
+  }
+
+  if (answerResult.noSourcesFound) {
+    return {
+      success: true,
+      category,
+      chatId: createdChatId,
+      explanation: null,
+      citations: [],
+      confidence: null,
+      remainingQuestions: answerResult.remainingQuestions,
       noSourcesFound: true,
     };
   }
 
-  // 4. Generate statutory explanation by reusing existing answerQuestion pipeline
-  // This performs embedding search with match_chunks in 'india' jurisdiction,
-  // applies the same similarity threshold and answer rules, and counts as 1 question
-  // toward the existing daily limit.
-  const answerResult = await answerQuestion({
-    chatId: createdChatId,
-    question: fixedQuery,
-    jurisdiction: "india",
-  });
+  if (!answerResult.success || answerResult.error || !answerResult.assistantMessage?.content) {
+    console.error(
+      "[Classify Failure] Reason: Explanation pipeline failed:",
+      answerResult.error || "empty assistant message"
+    );
+    return {
+      success: false,
+      category,
+      chatId: createdChatId,
+      explanation: null,
+      citations: [],
+      confidence: null,
+      remainingQuestions: answerResult.remainingQuestions,
+      noSourcesFound: false,
+      error: answerResult.error || MSG_GENERIC_ERROR,
+    };
+  }
 
   const assistantMsg = answerResult.assistantMessage;
   const citations = Array.isArray(assistantMsg?.citations)
@@ -127,7 +189,6 @@ export async function classifyAndExplainAction({
 
   const confidence = (assistantMsg?.confidence as ConfidenceLevel) || null;
   const explanation = assistantMsg?.content || null;
-  const noSourcesFound = citations.length === 0;
 
   return {
     success: true,
@@ -136,10 +197,9 @@ export async function classifyAndExplainAction({
     explanation,
     citations,
     confidence,
-    limitExceeded: answerResult.limitExceeded || false,
+    limitExceeded: false,
     remainingQuestions: answerResult.remainingQuestions,
-    noSourcesFound,
-    error: answerResult.error || undefined,
+    noSourcesFound: false,
   };
 }
 

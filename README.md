@@ -18,7 +18,7 @@
 
 **IP-SAKTI Sahayak** is a source-cited legal and regulatory assistant built for Ayurveda practitioners, startups, researchers, and growers working with traditional knowledge. It answers questions in plain language using only official statutory texts and regulatory guidelines, naming the exact section or rule while keeping Indian and International legal frameworks strictly separate.
 
-**Live Demo:** PASTE-YOUR-LIVE-ADDRESS
+**Live Demo:** [https://ip-sakti-sahayak-alpha.vercel.app](https://ip-sakti-sahayak-alpha.vercel.app)
 
 ---
 

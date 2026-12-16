@@ -1,4 +1,8 @@
-import { createClient } from "@/lib/supabase/server";
+import {
+  getCachedUser,
+  getCachedProfile,
+  getCachedOpenRequestsCount,
+} from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import TopMenuBar, { type TopMenuBarUser } from "@/components/TopMenuBar";
 import { LEGAL_VERSION } from "@/content/legalConfig";
@@ -8,10 +12,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
@@ -25,11 +26,10 @@ export default async function AdminLayout({
   }
 
   // The admin account follows the same deletion-pending and terms acceptance rules
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("accepted_terms_version, deletion_requested_at")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [profile, openRequestsCount] = await Promise.all([
+    getCachedProfile(user.id),
+    getCachedOpenRequestsCount(),
+  ]);
 
   if (profile?.deletion_requested_at) {
     redirect("/app/deletion-pending");
@@ -50,12 +50,6 @@ export default async function AdminLayout({
     user.user_metadata?.avatar_url ??
     user.user_metadata?.picture ??
     null;
-
-  const { count } = await supabase
-    .from("escalation_requests")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "open");
-  const openRequestsCount = count ?? 0;
 
   const userData: TopMenuBarUser = {
     id: user.id,

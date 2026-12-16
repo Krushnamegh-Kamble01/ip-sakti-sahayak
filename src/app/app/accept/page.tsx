@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedUser, getCachedProfile } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { LEGAL_VERSION, LEGAL_CONFIG, getLegalValue } from "@/content/legalConfig";
 import AcceptTermsClient from "./AcceptTermsClient";
@@ -11,21 +11,14 @@ export const metadata = {
 
 export default async function AcceptTermsPage() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
   }
 
   // Check if the signed-in user has already accepted the current LEGAL_VERSION
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("accepted_terms_version")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await getCachedProfile(user.id);
 
   if (profile?.accepted_terms_version === LEGAL_VERSION) {
     redirect("/app");

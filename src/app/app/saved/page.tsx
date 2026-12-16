@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCachedUser } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import SavedAnswersView from "./SavedAnswersView";
@@ -13,9 +13,7 @@ export const metadata = {
 export default async function SavedAnswersPage() {
   await connection();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
@@ -51,56 +49,53 @@ export default async function SavedAnswersPage() {
     const messages = messagesData || [];
     const chatIds = Array.from(new Set(messages.map((m) => m.chat_id).filter(Boolean)));
 
-    // 3. Fetch chat titles (including chats in Trash!)
+    // 3 & 4. Fetch chat titles and user-role messages in parallel to resolve titles & preceding questions
     const chatTitleMap = new Map<string, string>();
+    const precedingQuestionMap = new Map<string, string>();
     if (chatIds.length > 0) {
-      const { data: chatsData } = await supabase
-        .from("chats")
-        .select("id, title")
-        .in("id", chatIds);
+      const [{ data: chatsData }, { data: userChatMsgs }] = await Promise.all([
+        supabase
+          .from("chats")
+          .select("id, title")
+          .in("id", chatIds),
+        supabase
+          .from("messages")
+          .select("id, chat_id, content, created_at")
+          .in("chat_id", chatIds)
+          .eq("role", "user")
+          .order("created_at", { ascending: true }),
+      ]);
 
       if (chatsData) {
         for (const c of chatsData) {
           chatTitleMap.set(c.id, c.title);
         }
       }
-    }
 
-    // 4. For each assistant message, find the user question that preceded it
-    // We can fetch all messages for these chats to identify the immediately preceding question
-    const precedingQuestionMap = new Map<string, string>();
-    if (chatIds.length > 0) {
-      const { data: allChatMsgs } = await supabase
-        .from("messages")
-        .select("id, chat_id, role, content, created_at")
-        .in("chat_id", chatIds)
-        .order("created_at", { ascending: true });
-
-      if (allChatMsgs) {
-        // Group by chat_id
-        const chatGroup = new Map<string, typeof allChatMsgs>();
-        for (const m of allChatMsgs) {
-          if (!chatGroup.has(m.chat_id)) {
-            chatGroup.set(m.chat_id, []);
+      if (userChatMsgs) {
+        const userMsgsByChat = new Map<string, typeof userChatMsgs>();
+        for (const u of userChatMsgs) {
+          if (!userMsgsByChat.has(u.chat_id)) {
+            userMsgsByChat.set(u.chat_id, []);
           }
-          chatGroup.get(m.chat_id)!.push(m);
+          userMsgsByChat.get(u.chat_id)!.push(u);
         }
 
-        // For each message, find preceding user question
-        for (const [chatId, msgs] of chatGroup.entries()) {
-          for (let i = 0; i < msgs.length; i++) {
-            const current = msgs[i];
-            if (current.role === "assistant") {
-              // Look backwards for the closest user message
-              let foundQuestion = "";
-              for (let j = i - 1; j >= 0; j--) {
-                if (msgs[j].role === "user") {
-                  foundQuestion = msgs[j].content;
-                  break;
-                }
-              }
-              precedingQuestionMap.set(current.id, foundQuestion);
+        // For each saved assistant message, find the closest preceding user question
+        for (const m of messages) {
+          const userMsgs = userMsgsByChat.get(m.chat_id);
+          if (!userMsgs || userMsgs.length === 0) continue;
+
+          const targetTime = new Date(m.created_at).getTime();
+          let foundQuestion = "";
+          for (let i = userMsgs.length - 1; i >= 0; i--) {
+            if (new Date(userMsgs[i].created_at).getTime() <= targetTime) {
+              foundQuestion = userMsgs[i].content;
+              break;
             }
+          }
+          if (foundQuestion) {
+            precedingQuestionMap.set(m.id, foundQuestion);
           }
         }
       }

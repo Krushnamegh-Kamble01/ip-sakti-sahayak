@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCachedUser, getCachedProfile } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import DeletionPendingClient from "./DeletionPendingClient";
 
@@ -10,20 +10,13 @@ export const metadata = {
 
 export default async function DeletionPendingPage() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("deletion_requested_at")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await getCachedProfile(user.id);
 
   if (!profile?.deletion_requested_at) {
     redirect("/app");

@@ -1,4 +1,7 @@
-import { createClient } from "@/lib/supabase/server";
+import {
+  getCachedUser,
+  getCachedOpenRequestsCount,
+} from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import AddDocumentForm from "./AddDocumentForm";
@@ -13,10 +16,7 @@ export const maxDuration = 60;
 
 export default async function NewDocumentPage() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   // Guard: Must be signed in
   if (!user) {
@@ -29,13 +29,10 @@ export default async function NewDocumentPage() {
     redirect("/app");
   }
 
-  const existingDocuments = await listDocumentsAction();
-
-  const { count } = await supabase
-    .from("escalation_requests")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "open");
-  const openRequestsCount = count ?? 0;
+  const [existingDocuments, openRequestsCount] = await Promise.all([
+    listDocumentsAction(),
+    getCachedOpenRequestsCount(),
+  ]);
 
   return (
     <AddDocumentForm

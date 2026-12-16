@@ -1,4 +1,8 @@
-import { createClient } from "@/lib/supabase/server";
+import {
+  createClient,
+  getCachedUser,
+  getCachedActiveDocumentById,
+} from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import SourceDocumentReader from "./SourceDocumentReader";
@@ -10,13 +14,7 @@ interface DocumentReaderPageProps {
 
 export async function generateMetadata({ params }: DocumentReaderPageProps) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: doc } = await supabase
-    .from("documents")
-    .select("title, citation_label")
-    .eq("id", id)
-    .eq("status", "active")
-    .maybeSingle();
+  const { data: doc } = await getCachedActiveDocumentById(id);
 
   if (!doc) {
     return {
@@ -37,31 +35,25 @@ export default async function DocumentReaderPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
   }
 
-  // 1. Fetch document metadata (active only)
-  const { data: doc, error: docErr } = await supabase
-    .from("documents")
-    .select("*")
-    .eq("id", id)
-    .eq("status", "active")
-    .maybeSingle();
+  // 1 & 2. Fetch document metadata (active only) and chunks in parallel
+  const [{ data: doc, error: docErr }, { data: chunks, error: chunksErr }] =
+    await Promise.all([
+      getCachedActiveDocumentById(id),
+      supabase
+        .from("document_chunks")
+        .select("id, section_ref, content, created_at")
+        .eq("document_id", id),
+    ]);
 
   if (docErr || !doc) {
     notFound();
   }
-
-  // 2. Fetch all chunks for this document (content & section_ref, omitting embeddings)
-  const { data: chunks, error: chunksErr } = await supabase
-    .from("document_chunks")
-    .select("id, section_ref, content, created_at")
-    .eq("document_id", id);
 
   if (chunksErr) {
     console.error("[Document Reader] Error fetching chunks:", chunksErr.message);

@@ -3,7 +3,11 @@ import { connection } from "next/server";
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import {
+  createClient,
+  getCachedUser,
+  getCachedHerbBySlug,
+} from "@/lib/supabase/server";
 import type { Herb } from "@/types/herb";
 import LeafPlaceholder from "@/components/LeafPlaceholder";
 
@@ -15,12 +19,7 @@ export async function generateMetadata({
   params,
 }: HerbDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const supabase = await createClient();
-  const { data: herb } = await supabase
-    .from("herbs")
-    .select("name, summary")
-    .eq("slug", slug)
-    .maybeSingle();
+  const { data: herb } = await getCachedHerbBySlug(slug);
 
   if (!herb) {
     return {
@@ -40,9 +39,7 @@ export default async function HerbDetailPage({ params }: HerbDetailPageProps) {
   const { slug } = await params;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
@@ -53,24 +50,20 @@ export default async function HerbDetailPage({ params }: HerbDetailPageProps) {
     adminEmail && user.email?.trim().toLowerCase() === adminEmail
   );
 
-  // Fetch the herb details. RLS handles visibility for non-admins.
-  const { data: herbData, error } = await supabase
-    .from("herbs")
-    .select("*")
-    .eq("slug", slug)
-    .maybeSingle();
+  // Fetch the herb details and A-to-Z navigation list in parallel. RLS handles visibility for non-admins.
+  const [{ data: herbData, error }, { data: allHerbsData }] = await Promise.all([
+    getCachedHerbBySlug(slug),
+    supabase
+      .from("herbs")
+      .select("name, slug")
+      .order("name", { ascending: true }),
+  ]);
 
   if (error || !herbData) {
     notFound();
   }
 
   const herb = herbData as Herb;
-
-  // Fetch all accessible herbs in A to Z order to resolve Previous and Next links
-  const { data: allHerbsData } = await supabase
-    .from("herbs")
-    .select("name, slug")
-    .order("name", { ascending: true });
 
   const allHerbs = (allHerbsData || []) as { name: string; slug: string }[];
   const currentIndex = allHerbs.findIndex((h) => h.slug === slug);

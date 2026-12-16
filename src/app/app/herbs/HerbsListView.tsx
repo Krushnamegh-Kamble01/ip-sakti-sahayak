@@ -6,8 +6,21 @@ import Image from "next/image";
 import type { Herb } from "@/types/herb";
 import LeafPlaceholder from "@/components/LeafPlaceholder";
 
+export type HerbListItem = Pick<
+  Herb,
+  | "id"
+  | "name"
+  | "slug"
+  | "sanskrit_name"
+  | "scientific_name"
+  | "summary"
+  | "common_uses"
+  | "image_url"
+  | "published"
+>;
+
 interface HerbsListViewProps {
-  initialHerbs: Herb[];
+  initialHerbs: HerbListItem[];
   isAdmin: boolean;
 }
 
@@ -43,11 +56,11 @@ export default function HerbsListView({
 
   // Group herbs alphabetically by their first letter
   const groupedHerbs = useMemo(() => {
-    const map: Record<string, Herb[]> = {};
+    const map: Record<string, HerbListItem[]> = {};
     for (const letter of ALPHABET) {
       map[letter] = [];
     }
-    const nonAlpha: Herb[] = [];
+    const nonAlpha: HerbListItem[] = [];
 
     for (const herb of filteredHerbs) {
       const firstLetter = herb.name.trim().charAt(0).toUpperCase();

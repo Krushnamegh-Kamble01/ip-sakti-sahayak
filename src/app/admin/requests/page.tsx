@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCachedUser } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import AdminRequestsView from "./AdminRequestsView";
@@ -12,9 +12,7 @@ export const metadata = {
 export default async function AdminRequestsPage() {
   await connection();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   // Guard: Must be signed in
   if (!user) {
@@ -27,20 +25,21 @@ export default async function AdminRequestsPage() {
     redirect("/app");
   }
 
-  // 1. Fetch all escalation requests newest first
-  const { data: requestsData, error: reqError } = await supabase
-    .from("escalation_requests")
-    .select("*")
-    .order("created_at", { ascending: false });
+  // 1 & 2. Fetch escalation requests and profiles in parallel
+  const [
+    { data: requestsData, error: reqError },
+    { data: profilesData, error: profError },
+  ] = await Promise.all([
+    supabase
+      .from("escalation_requests")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    supabase.from("profiles").select("*"),
+  ]);
 
   if (reqError) {
     console.error("[Admin Requests] Error fetching requests:", reqError.message);
   }
-
-  // 2. Fetch profiles to display user's name and email
-  const { data: profilesData, error: profError } = await supabase
-    .from("profiles")
-    .select("*");
 
   if (profError) {
     console.warn("[Admin Requests] Could not fetch profiles:", profError.message);

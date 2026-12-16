@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCachedUserResult } from "@/lib/supabase/server";
 import {
   splitIntoChunks,
   splitIntoChunksWithDebug,
@@ -33,7 +33,7 @@ async function getAdminSession() {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await getCachedUserResult();
 
   if (error || !user) {
     throw new Error("Unauthorized: Please sign in to access admin tools.");

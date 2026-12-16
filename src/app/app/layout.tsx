@@ -1,4 +1,8 @@
-import { createClient } from "@/lib/supabase/server";
+import {
+  getCachedUser,
+  getCachedProfile,
+  getCachedOpenRequestsCount,
+} from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import TopMenuBar, { type TopMenuBarUser } from "@/components/TopMenuBar";
@@ -10,10 +14,7 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) {
     redirect("/");
@@ -24,12 +25,26 @@ export default async function AppLayout({
   const isAcceptPage = pathname.startsWith("/app/accept");
   const isDeletionPage = pathname.startsWith("/app/deletion-pending");
 
-  // Fetch the signed-in user's accepted terms version & deletion status from profiles
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("accepted_terms_version, deletion_requested_at")
-    .eq("id", user.id)
-    .maybeSingle();
+  const name =
+    user.user_metadata?.full_name ??
+    user.user_metadata?.name ??
+    user.email?.split("@")[0] ??
+    "User";
+
+  const email = user.email ?? "";
+  const avatar =
+    user.user_metadata?.avatar_url ??
+    user.user_metadata?.picture ??
+    null;
+
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const isAdmin = Boolean(adminEmail && email.trim().toLowerCase() === adminEmail);
+
+  // Fetch profile & (for admins) open requests count in parallel
+  const [profile, openRequestsCount] = await Promise.all([
+    getCachedProfile(user.id),
+    isAdmin ? getCachedOpenRequestsCount() : Promise.resolve(0),
+  ]);
 
   const isDeletionPending = Boolean(profile?.deletion_requested_at);
 
@@ -51,30 +66,6 @@ export default async function AppLayout({
     if (hasAcceptedTerms && isAcceptPage) {
       redirect("/app");
     }
-  }
-
-  const name =
-    user.user_metadata?.full_name ??
-    user.user_metadata?.name ??
-    user.email?.split("@")[0] ??
-    "User";
-
-  const email = user.email ?? "";
-  const avatar =
-    user.user_metadata?.avatar_url ??
-    user.user_metadata?.picture ??
-    null;
-
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const isAdmin = Boolean(adminEmail && email.trim().toLowerCase() === adminEmail);
-
-  let openRequestsCount = 0;
-  if (isAdmin) {
-    const { count } = await supabase
-      .from("escalation_requests")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "open");
-    openRequestsCount = count ?? 0;
   }
 
   const userData: TopMenuBarUser = {
